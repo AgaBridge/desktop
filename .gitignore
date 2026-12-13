@@ -1,0 +1,8 @@
+.gradle/
+build/
+bin/
+out/
+scripts/__pycache__/
+*.class
+*.pyc
+.DS_Store
