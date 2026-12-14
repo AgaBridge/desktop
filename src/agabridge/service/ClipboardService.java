@@ -30,7 +30,9 @@ import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -40,6 +42,12 @@ import java.util.function.Consumer;
  */
 public class ClipboardService {
     private static final int MAX_CLIPBOARD_BYTES = 256 * 1024;
+    private static final ScheduledExecutorService PROCESS_TIMEOUT_SCHEDULER =
+            Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "agabridge-clip-proc-timeout");
+                t.setDaemon(true);
+                return t;
+            });
 
     private final ClipboardHistoryStore historyStore;
     private final List<ClipboardItem> history = new ArrayList<>();
@@ -338,7 +346,11 @@ public class ClipboardService {
                 out.write(text.getBytes(StandardCharsets.UTF_8));
                 out.flush();
             }
-            return proc.waitFor(2, TimeUnit.SECONDS) && proc.exitValue() == 0;
+            if (!proc.waitFor(2, TimeUnit.SECONDS)) {
+                proc.destroyForcibly();
+                return false;
+            }
+            return proc.exitValue() == 0;
         } catch (Exception ex) {
             return false;
         }
@@ -363,18 +375,28 @@ public class ClipboardService {
 
     private static String readProcessOutput(Process proc, long timeoutMs) throws Exception {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        AtomicBoolean timedOut = new AtomicBoolean(false);
+        ScheduledFuture<?> killer = PROCESS_TIMEOUT_SCHEDULER.schedule(() -> {
+            timedOut.set(true);
+            proc.destroyForcibly();
+        }, timeoutMs, TimeUnit.MILLISECONDS);
         try (InputStream in = proc.getInputStream()) {
             byte[] buf = new byte[4096];
             int total = 0;
             int read;
             while ((read = in.read(buf)) != -1) {
-                if (total + read > MAX_CLIPBOARD_BYTES) {
+                if (timedOut.get() || total + read > MAX_CLIPBOARD_BYTES) {
                     proc.destroyForcibly();
                     return null;
                 }
                 baos.write(buf, 0, read);
                 total += read;
             }
+        } finally {
+            killer.cancel(false);
+        }
+        if (timedOut.get()) {
+            return null;
         }
         if (!proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
             proc.destroyForcibly();

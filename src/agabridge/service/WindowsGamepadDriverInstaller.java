@@ -12,6 +12,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -28,14 +30,16 @@ public final class WindowsGamepadDriverInstaller {
                 "https://github.com/jshafer817/vJoy/releases/download/v2.1.9.1/vJoySetup.exe",
                 "https://github.com/jshafer817/vJoy/releases/tag/v2.1.9.1",
                 "vJoySetup.exe",
-                "/SILENT /NORESTART"
+                "/SILENT /NORESTART",
+                "f103ced4e7ff7ccb49c8415a542c56768ed4da4fea252b8f4ffdac343074654a"
         ),
         VIGEM(
                 "ViGEmBus",
                 "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe",
                 "https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0",
                 "ViGEmBus_1.22.0_x64_x86_arm64.exe",
-                "/exenoui /qb /norestart"
+                "/exenoui /qb /norestart",
+                "89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a"
         );
 
         private final String displayName;
@@ -43,19 +47,22 @@ public final class WindowsGamepadDriverInstaller {
         private final String downloadPageUrl;
         private final String fileName;
         private final String silentArgs;
+        private final String expectedSha256;
 
         InstallTarget(
                 String displayName,
                 String directDownloadUrl,
                 String downloadPageUrl,
                 String fileName,
-                String silentArgs
+                String silentArgs,
+                String expectedSha256
         ) {
             this.displayName = displayName;
             this.directDownloadUrl = directDownloadUrl;
             this.downloadPageUrl = downloadPageUrl;
             this.fileName = fileName;
             this.silentArgs = silentArgs;
+            this.expectedSha256 = expectedSha256;
         }
 
         public String displayName() {
@@ -76,6 +83,10 @@ public final class WindowsGamepadDriverInstaller {
 
         public String silentArgs() {
             return silentArgs;
+        }
+
+        public String expectedSha256() {
+            return expectedSha256;
         }
     }
 
@@ -119,11 +130,15 @@ public final class WindowsGamepadDriverInstaller {
 
         Thread worker = new Thread(() -> {
             try {
-                Path cacheDir = Path.of(System.getProperty("java.io.tmpdir"), "AgaBridge", "drivers");
+                Path cacheDir = Path.of(System.getProperty("user.home"), ".agabridge", "drivers");
                 Files.createDirectories(cacheDir);
                 Path installerPath = cacheDir.resolve(target.fileName());
 
-                if (!Files.isRegularFile(installerPath) || Files.size(installerPath) < MIN_VALID_INSTALLER_BYTES) {
+                boolean cachedValid = Files.isRegularFile(installerPath)
+                        && Files.size(installerPath) >= MIN_VALID_INSTALLER_BYTES
+                        && verifyFileSha256(installerPath, target.expectedSha256());
+                if (!cachedValid) {
+                    Files.deleteIfExists(installerPath);
                     notifyProgress(progressCallback, target.displayName() + " indiriliyor...");
                     downloadInstaller(target, installerPath, progressCallback);
                 }
@@ -236,17 +251,30 @@ public final class WindowsGamepadDriverInstaller {
             }
             throw new IOException("İndirilen kurulum dosyası eksik");
         }
+        if (!verifyFileSha256(tempFile, target.expectedSha256())) {
+            try {
+                Files.deleteIfExists(tempFile);
+            } catch (IOException ignored) {
+            }
+            throw new IOException("Sürücü dosyası SHA-256 doğrulamasından geçemedi");
+        }
 
         Files.move(tempFile, destination, StandardCopyOption.REPLACE_EXISTING);
     }
 
     private static InstallResult runElevatedInstaller(InstallTarget target, Path installerPath)
             throws IOException, InterruptedException {
+        if (!verifyFileSha256(installerPath, target.expectedSha256())) {
+            throw new IOException("Sürücü dosyası bütünlük doğrulamasından geçemedi");
+        }
         String escapedExe = installerPath.toAbsolutePath().toString().replace("'", "''");
         String escapedArgs = target.silentArgs().replace("'", "''");
+        String expectedSha = target.expectedSha256().toLowerCase(Locale.ROOT);
         String psScript = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
                 + "$ErrorActionPreference = 'Stop'; "
                 + "try { "
+                + "$actualHash = (Get-FileHash -LiteralPath '" + escapedExe + "' -Algorithm SHA256).Hash.ToLowerInvariant(); "
+                + "if ($actualHash -ne '" + expectedSha + "') { Write-Error 'SHA256 mismatch'; exit 1001 } "
                 + "$p = Start-Process -FilePath '" + escapedExe + "' "
                 + "-ArgumentList '" + escapedArgs + "' -Verb RunAs -PassThru -Wait; "
                 + "exit $p.ExitCode "
@@ -272,6 +300,9 @@ public final class WindowsGamepadDriverInstaller {
         }
         int exitCode = process.waitFor();
 
+        if (exitCode == 1001) {
+            return new InstallResult(false, false, false, target.displayName() + " dosyası bütünlük doğrulamasından geçemedi.");
+        }
         if (exitCode == 0) {
             return new InstallResult(true, false, false, target.displayName() + " kurulumu tamamlandı.");
         }
@@ -293,6 +324,42 @@ public final class WindowsGamepadDriverInstaller {
                 false,
                 target.displayName() + " kurulumu tamamlanamadı (kod " + exitCode + "). 'İndir' ile elle kurabilirsiniz."
         );
+    }
+
+    public static boolean verifyFileSha256(Path file, String expectedHex) {
+        if (file == null || expectedHex == null || expectedHex.length() != 64 || !Files.isRegularFile(file)) {
+            return false;
+        }
+        try {
+            byte[] expectedBytes = parseHexBytes(expectedHex);
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[16 * 1024];
+            try (InputStream in = Files.newInputStream(file)) {
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    if (n > 0) {
+                        md.update(buf, 0, n);
+                    }
+                }
+            }
+            return MessageDigest.isEqual(md.digest(), expectedBytes);
+        } catch (IOException | NoSuchAlgorithmException | IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    private static byte[] parseHexBytes(String hex) {
+        int len = hex.length();
+        byte[] out = new byte[len / 2];
+        for (int i = 0; i < len; i += 2) {
+            int hi = Character.digit(hex.charAt(i), 16);
+            int lo = Character.digit(hex.charAt(i + 1), 16);
+            if (hi < 0 || lo < 0) {
+                throw new IllegalArgumentException("Gecersiz SHA-256 hex.");
+            }
+            out[i / 2] = (byte) ((hi << 4) | lo);
+        }
+        return out;
     }
 
     private static void notifyProgress(Consumer<String> callback, String message) {

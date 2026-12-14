@@ -50,6 +50,7 @@ public class PairingStore {
             Path parent = pairingPath.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
+                SecureFilePermissions.restrictDirectoryToOwner(parent);
             }
             Properties props = new Properties();
             props.setProperty("pairingCode", pairing.pairingCode() == null ? "" : pairing.pairingCode());
@@ -59,6 +60,7 @@ public class PairingStore {
             try (Writer writer = Files.newBufferedWriter(pairingPath, StandardCharsets.UTF_8)) {
                 props.store(writer, "AgaBridge Persistent Pairing State");
             }
+            SecureFilePermissions.restrictFileToOwner(pairingPath);
         } catch (IOException ignored) {
             // Disk yazma hatasi ag sunucusunun calismasini durdurmaz.
         }

@@ -14,12 +14,14 @@ import agabridge.protocol.SyncMessage.Type;
 import java.security.KeyPair;
 import agabridge.service.ClipboardHistoryStore;
 import agabridge.service.ClipboardService;
+import agabridge.service.IncomingFileReceiver;
 import agabridge.service.InstanceCoordinator;
 import agabridge.service.LanSyncTransport;
 import agabridge.service.PairingStore;
 import agabridge.service.ScreenMirrorService;
 import agabridge.service.SettingsStore;
 import agabridge.service.SyncTransport;
+import agabridge.service.WindowsGamepadDriverInstaller;
 import agabridge.ui.HomeView;
 import agabridge.ui.Theme;
 import agabridge.ui.UiZoom;
@@ -61,6 +63,7 @@ public class CoreVerificationTest {
         testInstanceCoordinatorAndStaleDisconnectIsolation();
         testScreenMirrorEncryptedBinaryAndLiveFfmpeg();
         testHomeViewAndUiZoomHeadless();
+        testIncomingFileReceiverAndPermissionsAndSha256();
         System.out.println("ALL CORE TESTS PASSED");
     }
 
@@ -455,7 +458,7 @@ public class CoreVerificationTest {
             Files.deleteIfExists(tempDir);
         }
 
-        // 5. Replay korumasi ve oyun kolu paketi sifreleme hizi olcumu
+        // 5. Replay korumasi, reflection korumasi, Base64 hatasi ve oyun kolu paketi sifreleme hizi olcumu
         KeyPair kpA = SessionCrypto.generateEphemeralKeyPair();
         KeyPair kpB = SessionCrypto.generateEphemeralKeyPair();
         byte[] nA = SessionCrypto.randomNonce(16);
@@ -463,7 +466,36 @@ public class CoreVerificationTest {
         SessionCrypto clientSide = SessionCrypto.establish(kpA, nA, SessionCrypto.encodeHelloPayload(kpB, nB), false);
         SessionCrypto serverSide = SessionCrypto.establish(kpB, nB, SessionCrypto.encodeHelloPayload(kpA, nA), true);
 
+        // Ilk paket bozuksa bile sunucu tarafindaki beklenen IV oneki kirlenmemeli
+        byte[] forged = new byte[12 + 16];
+        forged[0] = (byte) 0x7F;
+        boolean forgedRejected = false;
+        try {
+            serverSide.decryptLine(SessionCrypto.ENC_PREFIX + Base64.getEncoder().encodeToString(forged));
+        } catch (java.security.GeneralSecurityException expected) {
+            forgedRejected = true;
+        }
+        assert forgedRejected : "Bozuk ilk GCM paketi reddedilmeliydi.";
+
+        // Bozuk Base64 girdisi IllegalArgumentException degil GeneralSecurityException firlatmali
+        boolean badBase64Rejected = false;
+        try {
+            serverSide.decryptLine(SessionCrypto.ENC_PREFIX + "!!!not-valid-base64!!!");
+        } catch (java.security.GeneralSecurityException expected) {
+            badBase64Rejected = true;
+        }
+        assert badBase64Rejected : "Bozuk Base64 paketi GeneralSecurityException ile reddedilmeliydi.";
+
         String encPacket = clientSide.encryptLine("{\"type\":\"GAMEPAD_EVENT\",\"payload\":\"AXIS|LX|0.75\"}");
+        // Reflection korumasi: gonderenin kendi urettigi paketi yine kendisi cozememeli
+        boolean selfReflectionRejected = false;
+        try {
+            clientSide.decryptLine(encPacket);
+        } catch (java.security.GeneralSecurityException expected) {
+            selfReflectionRejected = true;
+        }
+        assert selfReflectionRejected : "Ayni yondeki paket yansitma (reflection) reddedilmeliydi.";
+
         String decPacket = serverSide.decryptLine(encPacket);
         assert decPacket.contains("AXIS|LX|0.75");
         boolean replayRejected = false;
@@ -481,6 +513,65 @@ public class CoreVerificationTest {
         }
         double avgMicros = (System.nanoTime() - startNs) / 1_000_000.0;
         System.out.printf("AES-256-GCM 1000 gamepad paket (enc+dec): %.2f ms (paket basina %.3f ms)%n", avgMicros, avgMicros / 1000.0);
+
+        testPairingCodeServerProofAndHandshakeLineLimit();
+    }
+
+    private static void testPairingCodeServerProofAndHandshakeLineLimit() throws Exception {
+        Path tempDir = Files.createTempDirectory("agabridge-code-auth-test");
+        Path pairingFile = tempDir.resolve("pairing.properties");
+        LanSyncTransport server = new LanSyncTransport(new PairingStore(pairingFile), 18771);
+        server.start(new AppSettings("Code-PC", ConnectionMode.QR_WIFI, 0, false, false, false, 50));
+        try {
+            int port = server.getBoundPort();
+            String code = server.getState().pairingPayload().pairingCode();
+            String cleanCode = code.replace("-", "").trim();
+
+            // 1. 6 haneli kodla baglantida SERVER_OK_CODE:<token> dogrulamasi
+            try (
+                    Socket sock = new Socket("127.0.0.1", port);
+                    PrintWriter out = new PrintWriter(new OutputStreamWriter(sock.getOutputStream(), StandardCharsets.UTF_8), true);
+                    BufferedReader in = new BufferedReader(new InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))
+            ) {
+                SessionCrypto c = performClientKeyExchange(out, in, "CodePhone");
+                String codeProof = c.computeAuthProof(cleanCode, "CLIENT_CODE:");
+                out.println(c.encryptLine(SyncMessage.create(Type.PAIR_REQUEST, "CodePhone", "", codeProof).toJson()));
+                SyncMessage reply = SyncMessage.fromJson(c.decryptLine(in.readLine()));
+                assert reply.type() == Type.PAIR_OK : "Gecerli kod onaylanmaliydi.";
+                assert c.verifyAuthProof(cleanCode, "SERVER_OK_CODE:" + reply.token(), reply.payload())
+                        : "Sunucu kod tabanli HMAC kaniti dogrulanmaliydi.";
+                assert !c.verifyAuthProof("000000", "SERVER_OK_CODE:" + reply.token(), reply.payload())
+                        : "Yanlis kodla sunucu HMAC kaniti reddedilmeliydi.";
+            }
+
+            // 2. KEY_EXCHANGE sonrasi >16 KB satir gonderildiginde baglanti kesilmeli ve sunucu ayakta kalmali
+            try (
+                    Socket dosSock = new Socket("127.0.0.1", port);
+                    PrintWriter dosOut = new PrintWriter(new OutputStreamWriter(dosSock.getOutputStream(), StandardCharsets.UTF_8), true);
+                    BufferedReader dosIn = new BufferedReader(new InputStreamReader(dosSock.getInputStream(), StandardCharsets.UTF_8))
+            ) {
+                performClientKeyExchange(dosOut, dosIn, "BigLinePhone");
+                dosOut.println("X".repeat(20_000));
+                String after = dosIn.readLine();
+                assert after == null : "Asiri buyuk el sikisma satiri baglantiyi kapatmaliydi.";
+            }
+
+            try (
+                    Socket okSock = new Socket("127.0.0.1", port);
+                    PrintWriter okOut = new PrintWriter(new OutputStreamWriter(okSock.getOutputStream(), StandardCharsets.UTF_8), true);
+                    BufferedReader okIn = new BufferedReader(new InputStreamReader(okSock.getInputStream(), StandardCharsets.UTF_8))
+            ) {
+                SessionCrypto cOk = performClientKeyExchange(okOut, okIn, "HealthyPhone");
+                String codeProof = cOk.computeAuthProof(cleanCode, "CLIENT_CODE:");
+                okOut.println(cOk.encryptLine(SyncMessage.create(Type.PAIR_REQUEST, "HealthyPhone", "", codeProof).toJson()));
+                SyncMessage reply = SyncMessage.fromJson(cOk.decryptLine(okIn.readLine()));
+                assert reply.type() == Type.PAIR_OK : "DoS denemesi sonrasi sunucu normal baglantilari kabul etmeliydi.";
+            }
+        } finally {
+            server.stop();
+            Files.deleteIfExists(pairingFile);
+            Files.deleteIfExists(tempDir);
+        }
     }
 
     private static void testFastRestartReuseAddressAndConcurrentCrypto() throws Exception {
@@ -637,13 +728,21 @@ public class CoreVerificationTest {
         SessionCrypto clientCrypto = SessionCrypto.establish(kpA, nA, SessionCrypto.encodeHelloPayload(kpB, nB), false);
         SessionCrypto serverCrypto = SessionCrypto.establish(kpB, nB, SessionCrypto.encodeHelloPayload(kpA, nA), true);
 
-        byte[] clientVidKey = clientCrypto.deriveSubKey("AgaBridge-Video-AES256-GCM-v1");
-        byte[] serverVidKey = serverCrypto.deriveSubKey("AgaBridge-Video-AES256-GCM-v1");
+        String streamNonce1 = "0123456789abcdef0123456789abcdef";
+        String streamNonce2 = "fedcba9876543210fedcba9876543210";
+        byte[] clientVidKey = clientCrypto.deriveSubKey("AgaBridge-Video-AES256-GCM-v2|" + streamNonce1);
+        byte[] serverVidKey = serverCrypto.deriveSubKey("AgaBridge-Video-AES256-GCM-v2|" + streamNonce1);
         assert Arrays.equals(clientVidKey, serverVidKey) : "Turetilen video AES anahtarlari eslesmeliydi.";
 
-        byte[] clientIv = Arrays.copyOf(clientCrypto.deriveSubKey("AgaBridge-Video-IV-v1"), 4);
-        byte[] serverIv = Arrays.copyOf(serverCrypto.deriveSubKey("AgaBridge-Video-IV-v1"), 4);
+        byte[] clientVidKey2 = clientCrypto.deriveSubKey("AgaBridge-Video-AES256-GCM-v2|" + streamNonce2);
+        assert !Arrays.equals(clientVidKey, clientVidKey2) : "Farkli streamNonce farkli video anahtari uretmeliydi.";
+
+        byte[] clientIv = Arrays.copyOf(clientCrypto.deriveSubKey("AgaBridge-Video-IV-v2|" + streamNonce1), 4);
+        byte[] serverIv = Arrays.copyOf(serverCrypto.deriveSubKey("AgaBridge-Video-IV-v2|" + streamNonce1), 4);
         assert Arrays.equals(clientIv, serverIv) : "Turetilen video IV on ekleri eslesmeliydi.";
+
+        byte[] clientIv2 = Arrays.copyOf(clientCrypto.deriveSubKey("AgaBridge-Video-IV-v2|" + streamNonce2), 4);
+        assert !Arrays.equals(clientIv, clientIv2) : "Farkli streamNonce farkli video IV on eki uretmeliydi.";
 
         byte[] samplePlain = "ornek-h264-nal-icerigi".getBytes(StandardCharsets.UTF_8);
         byte[] encrypted = SessionCrypto.encryptBinary(clientVidKey, clientIv, 42L, samplePlain, 0, samplePlain.length);
@@ -767,12 +866,13 @@ public class CoreVerificationTest {
                     }
                 });
 
-                byte[] phoneVidKey = ctrlCrypto.deriveSubKey("AgaBridge-Video-AES256-GCM-v1");
-                byte[] phoneVidIv = Arrays.copyOf(ctrlCrypto.deriveSubKey("AgaBridge-Video-IV-v1"), 4);
-                String streamProof = ctrlCrypto.computeAuthProof(savedToken, "VIDEO_STREAM:");
+                String streamNonce = "00112233445566778899aabbccddeeff";
+                byte[] phoneVidKey = ctrlCrypto.deriveSubKey("AgaBridge-Video-AES256-GCM-v2|" + streamNonce);
+                byte[] phoneVidIv = Arrays.copyOf(ctrlCrypto.deriveSubKey("AgaBridge-Video-IV-v2|" + streamNonce), 4);
+                String streamProof = ctrlCrypto.computeAuthProof(savedToken, "VIDEO_STREAM:" + streamNonce);
 
                 try (Socket streamSock = new Socket("127.0.0.1", port)) {
-                    byte[] reqBytes = (SyncMessage.create(Type.SCREEN_STREAM, "MirrorPhone", streamProof, "320x240|30").toJson() + "\n")
+                    byte[] reqBytes = (SyncMessage.create(Type.SCREEN_STREAM, "MirrorPhone", streamProof, "320x240|30|" + streamNonce).toJson() + "\n")
                             .getBytes(StandardCharsets.UTF_8);
                     streamSock.getOutputStream().write(reqBytes);
                     streamSock.getOutputStream().flush();
@@ -811,6 +911,18 @@ public class CoreVerificationTest {
                     // Paket END
                     sendEncryptedVideoPacket(dos, phoneVidKey, phoneVidIv, seq, new byte[]{ScreenMirrorService.KIND_END});
                     dos.flush();
+                }
+
+                // Ayni streamNonce tekrar kullanilirsa reddedilmeli
+                try (
+                        Socket replayStreamSock = new Socket("127.0.0.1", port);
+                        PrintWriter rOut = new PrintWriter(new OutputStreamWriter(replayStreamSock.getOutputStream(), StandardCharsets.UTF_8), true);
+                        BufferedReader rIn = new BufferedReader(new InputStreamReader(replayStreamSock.getInputStream(), StandardCharsets.UTF_8))
+                ) {
+                    rOut.println(SyncMessage.create(Type.SCREEN_STREAM, "MirrorPhone", streamProof, "320x240|30|" + streamNonce).toJson());
+                    String replayResp = rIn.readLine();
+                    assert replayResp == null || "ERR".equals(replayResp.trim())
+                            : "Tekrarlanan streamNonce reddedilmeliydi: " + replayResp;
                 }
             }
         } finally {
@@ -874,6 +986,113 @@ public class CoreVerificationTest {
         });
         if (edtErr.get() != null) {
             throw new AssertionError("HomeView headless UI testi basarisiz", edtErr.get());
+        }
+    }
+
+    private static void testIncomingFileReceiverAndPermissionsAndSha256() throws Exception {
+        // 1. Guvenli dosya adi temizleme
+        assert "passwd".equals(IncomingFileReceiver.sanitizeFileName("../../etc/passwd"));
+        assert IncomingFileReceiver.sanitizeFileName("..").startsWith("dosya_");
+        assert IncomingFileReceiver.sanitizeFileName(".").startsWith("dosya_");
+        assert "_CON.txt".equals(IncomingFileReceiver.sanitizeFileName("CON.txt"));
+        assert "c.png".equals(IncomingFileReceiver.sanitizeFileName("a\\b\\c.png"));
+        assert "gizli_dosya_.bin".equals(IncomingFileReceiver.sanitizeFileName("  gizli\0dosya?.bin  "));
+
+        // 2. IncomingFileReceiver normal transfer + cakisan fileId ve bozuk chunk temizligi
+        Path recvDir = Files.createTempDirectory("agabridge-recv-test");
+        CountDownLatch completedLatch = new CountDownLatch(1);
+        CountDownLatch errLatch = new CountDownLatch(1);
+        AtomicReference<Path> savedRef = new AtomicReference<>();
+        IncomingFileReceiver receiver = new IncomingFileReceiver(() -> recvDir, new IncomingFileReceiver.Listener() {
+            @Override
+            public void onTransferCompleted(String fileName, long finalBytes, Path savedPath, boolean success) {
+                if (success && "test.bin".equals(fileName)) {
+                    savedRef.set(savedPath);
+                    completedLatch.countDown();
+                }
+            }
+
+            @Override
+            public void onTransferError(String message) {
+                errLatch.countDown();
+            }
+        });
+        try {
+            byte[] payloadBytes = "hello".getBytes(StandardCharsets.UTF_8);
+            receiver.handleStart("f1|../../test.bin|" + payloadBytes.length);
+            receiver.handleChunk("f1|" + Base64.getEncoder().encodeToString(payloadBytes));
+            receiver.handleEnd("f1");
+            assert completedLatch.await(2, TimeUnit.SECONDS) : "Dosya alimi tamamlanmaliydi.";
+            assert savedRef.get() != null && Files.isRegularFile(savedRef.get());
+            assert Arrays.equals(payloadBytes, Files.readAllBytes(savedRef.get()));
+
+            // Cakisan fileId + bozuk Base64 -> onceki ve yarim dosyalar diskten temizlenmeli
+            receiver.handleStart("f2|ilk.bin|10");
+            receiver.handleStart("f2|ikinci.bin|10");
+            receiver.handleChunk("f2|!!!bozuk-base64!!!");
+            assert errLatch.await(2, TimeUnit.SECONDS) : "Bozuk chunk hata tetiklemeliydi.";
+            assert !Files.exists(recvDir.resolve("ilk.bin")) : "Ezilen eski dosya silinmeliydi.";
+            assert !Files.exists(recvDir.resolve("ikinci.bin")) : "Hatali parcali dosya silinmeliydi.";
+        } finally {
+            receiver.shutdown();
+            Files.deleteIfExists(recvDir.resolve("test.bin"));
+            Files.deleteIfExists(recvDir.resolve("ilk.bin"));
+            Files.deleteIfExists(recvDir.resolve("ikinci.bin"));
+            Files.deleteIfExists(recvDir);
+        }
+
+        // 3. POSIX 0700 / 0600 dosya izinleri + 128-bit token uzunlugu
+        Path permRoot = Files.createTempDirectory("agabridge-perm-test");
+        Path subDir = permRoot.resolve("sub");
+        Path pairingFile = subDir.resolve("pairing.properties");
+        try {
+            PairingStore ps = new PairingStore(pairingFile);
+            String token32 = "0123456789abcdef0123456789abcdef";
+            ps.save(new PairingStore.StoredPairing("123-456", token32, "Pixel"));
+            if (java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+                var dirPerms = Files.getPosixFilePermissions(subDir);
+                assert dirPerms.size() == 3
+                        && dirPerms.contains(java.nio.file.attribute.PosixFilePermission.OWNER_READ)
+                        && dirPerms.contains(java.nio.file.attribute.PosixFilePermission.OWNER_WRITE)
+                        && dirPerms.contains(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE)
+                        : "Klasor izni 0700 olmaliydi: " + dirPerms;
+                var filePerms = Files.getPosixFilePermissions(pairingFile);
+                assert filePerms.size() == 2
+                        && filePerms.contains(java.nio.file.attribute.PosixFilePermission.OWNER_READ)
+                        && filePerms.contains(java.nio.file.attribute.PosixFilePermission.OWNER_WRITE)
+                        : "Eslesme dosyasi izni 0600 olmaliydi: " + filePerms;
+            }
+            LanSyncTransport t = new LanSyncTransport(ps, 18772);
+            t.start(new AppSettings("Tok-PC", ConnectionMode.QR_WIFI, 0, false, false, false, 50));
+            try {
+                t.regeneratePairing();
+                assert t.getState().pairingPayload().token().length() >= 32 : "Token en az 128-bit (32 hex) olmaliydi.";
+            } finally {
+                t.stop();
+            }
+        } finally {
+            Files.deleteIfExists(pairingFile);
+            Files.deleteIfExists(subDir);
+            Files.deleteIfExists(permRoot);
+        }
+
+        // 4. WindowsGamepadDriverInstaller SHA-256 dogrulamasi
+        Path shaFile = Files.createTempFile("agabridge-sha", ".bin");
+        try {
+            byte[] content = "AgaBridge-Test-Driver".getBytes(StandardCharsets.UTF_8);
+            Files.write(shaFile, content);
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(content);
+            StringBuilder hex = new StringBuilder(64);
+            for (byte b : digest) {
+                hex.append(String.format("%02x", b));
+            }
+            assert WindowsGamepadDriverInstaller.verifyFileSha256(shaFile, hex.toString())
+                    : "Gecerli SHA-256 dogrulanmaliydi.";
+            char flipped = hex.charAt(0) == '0' ? '1' : '0';
+            assert !WindowsGamepadDriverInstaller.verifyFileSha256(shaFile, flipped + hex.substring(1))
+                    : "Yanlis SHA-256 reddedilmeliydi.";
+        } finally {
+            Files.deleteIfExists(shaFile);
         }
     }
 }

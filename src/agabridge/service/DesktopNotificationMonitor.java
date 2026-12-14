@@ -65,7 +65,7 @@ public final class DesktopNotificationMonitor {
                     "--session",
                     "type='method_call',interface='org.freedesktop.Notifications',member='Notify'"
             );
-            pb.redirectErrorStream(false);
+            pb.redirectError(ProcessBuilder.Redirect.DISCARD);
             Process proc = pb.start();
             this.monitorProcess = proc;
 

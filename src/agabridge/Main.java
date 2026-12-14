@@ -16,6 +16,7 @@ import agabridge.service.ClipboardService;
 import agabridge.service.DesktopMediaService;
 import agabridge.service.DesktopNotificationMonitor;
 import agabridge.service.DesktopNotificationService;
+import agabridge.service.IncomingFileReceiver;
 import agabridge.service.InstanceCoordinator;
 import agabridge.service.LanSyncTransport;
 import agabridge.service.SettingsStore;
@@ -101,6 +102,24 @@ public class Main {
                 () -> transport.getState().connected(),
                 transport::sendMediaState
         );
+        IncomingFileReceiver incomingFileReceiver = new IncomingFileReceiver(new IncomingFileReceiver.Listener() {
+            @Override
+            public void onTransferStarted(String fileName, long expectedBytes) {
+                System.out.println("[AgaBridge Service] Dosya alınıyor: " + fileName);
+            }
+
+            @Override
+            public void onTransferCompleted(String fileName, long finalBytes, java.nio.file.Path savedPath, boolean success) {
+                System.out.println(success
+                        ? "[AgaBridge Service] Dosya kaydedildi: " + savedPath
+                        : "[AgaBridge Service] Dosya kaydedilemedi: " + fileName);
+            }
+
+            @Override
+            public void onTransferError(String message) {
+                System.out.println("[AgaBridge Service] " + message);
+            }
+        });
 
         transport.addListener(new SyncTransport.Listener() {
             @Override
@@ -115,6 +134,8 @@ public class Main {
                             break;
                         }
                     }
+                } else if (!newState.connected() && wasConnected[0]) {
+                    incomingFileReceiver.cancelAll();
                 }
                 wasConnected[0] = newState.connected();
             }
@@ -124,8 +145,16 @@ public class Main {
                 if (message.type() == SyncMessage.Type.CLIP_TEXT) {
                     clipboardService.addItem(message.payload(), Source.PHONE, message.timestampEpochMs(), true);
                     clipboardService.writeSystemText(message.payload());
+                } else if (message.type() == SyncMessage.Type.FILE_START) {
+                    incomingFileReceiver.handleStart(message.payload());
+                } else if (message.type() == SyncMessage.Type.FILE_CHUNK) {
+                    incomingFileReceiver.handleChunk(message.payload());
+                } else if (message.type() == SyncMessage.Type.FILE_END) {
+                    incomingFileReceiver.handleEnd(message.payload());
                 } else if (message.type() == SyncMessage.Type.NOTIFICATION) {
-                    DesktopNotificationService.showFromSyncMessage(message, null);
+                    if (settings.notifyOnReceive()) {
+                        DesktopNotificationService.showFromSyncMessage(message, null);
+                    }
                 } else if (message.type() == SyncMessage.Type.MEDIA_COMMAND) {
                     mediaService.handleCommand(message.payload());
                 }
@@ -146,6 +175,7 @@ public class Main {
             coordinator.stop();
             notificationMonitor.stop();
             mediaService.stop();
+            incomingFileReceiver.shutdown();
             clipboardService.shutdown();
             transport.stop();
             keepAlive.countDown();
@@ -157,7 +187,9 @@ public class Main {
         });
 
         clipboardService.setAutoMonitoring(settings.autoSync());
-        notificationMonitor.start();
+        if (settings.forwardDesktopNotifications()) {
+            notificationMonitor.start();
+        }
         mediaService.start();
         transport.start(settings);
 

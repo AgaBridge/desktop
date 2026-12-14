@@ -1,5 +1,6 @@
 package agabridge.ui;
 
+import agabridge.service.IncomingFileReceiver;
 import agabridge.service.SyncTransport;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -24,19 +25,13 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
-import java.io.BufferedOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Base64;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -58,6 +53,7 @@ import javax.swing.border.EmptyBorder;
  */
 public class FilesView extends JPanel {
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss");
+    private static final int MAX_RECORDS = 100;
 
     private final SyncTransport transport;
     private final Consumer<String> feedbackConsumer;
@@ -66,14 +62,9 @@ public class FilesView extends JPanel {
         t.setDaemon(true);
         return t;
     });
-    private final ExecutorService receiveExecutor = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "agabridge-file-receiver");
-        t.setDaemon(true);
-        return t;
-    });
+    private final IncomingFileReceiver incomingReceiver;
 
     private final List<TransferRecord> records = new ArrayList<>();
-    private final Map<String, IncomingSession> incomingSessions = new HashMap<>();
     private File selectedFile;
     private boolean transferring = false;
 
@@ -90,25 +81,10 @@ public class FilesView extends JPanel {
     private record TransferRecord(String fileName, String sizeText, String direction, String status, String time, File savedFile) {
     }
 
-    private static final class IncomingSession {
-        final String fileName;
-        final long totalBytes;
-        final Path destPath;
-        final BufferedOutputStream outputStream;
-        long receivedBytes = 0L;
-        long lastProgressUiMs = 0L;
-
-        IncomingSession(String fileName, long totalBytes, Path destPath, BufferedOutputStream outputStream) {
-            this.fileName = fileName;
-            this.totalBytes = totalBytes;
-            this.destPath = destPath;
-            this.outputStream = outputStream;
-        }
-    }
-
     public FilesView(SyncTransport transport, Consumer<String> feedbackConsumer) {
         this.transport = transport;
         this.feedbackConsumer = feedbackConsumer;
+        this.incomingReceiver = new IncomingFileReceiver(createIncomingListener());
 
         setOpaque(false);
         setLayout(new BorderLayout(0, 14));
@@ -116,6 +92,82 @@ public class FilesView extends JPanel {
 
         add(buildSenderCard(), BorderLayout.NORTH);
         add(buildHistorySection(), BorderLayout.CENTER);
+    }
+
+    private IncomingFileReceiver.Listener createIncomingListener() {
+        return new IncomingFileReceiver.Listener() {
+            @Override
+            public void onTransferStarted(String fileName, long expectedBytes) {
+                SwingUtilities.invokeLater(() -> {
+                    if (!transferring) {
+                        progressBar.setValue(0);
+                        progressBar.setString("Alınıyor: " + fileName + " (%0)");
+                        progressBar.setVisible(true);
+                    }
+                    feedbackConsumer.accept("Telefondan dosya alınıyor: " + fileName);
+                });
+            }
+
+            @Override
+            public void onTransferProgress(String fileName, long receivedBytes, long expectedBytes, int percent) {
+                SwingUtilities.invokeLater(() -> {
+                    if (!transferring) {
+                        progressBar.setValue(percent);
+                        progressBar.setString("Alınıyor: " + fileName + " (" + percent + "% • "
+                                + formatSize(receivedBytes) + " / " + formatSize(expectedBytes) + ")");
+                        progressBar.setVisible(true);
+                    }
+                });
+            }
+
+            @Override
+            public void onTransferCompleted(String fileName, long finalBytes, Path savedPath, boolean success) {
+                String time = LocalTime.now().format(TIME_FORMAT);
+                SwingUtilities.invokeLater(() -> {
+                    if (!transferring) {
+                        progressBar.setVisible(false);
+                    }
+                    addHistoryRecord(new TransferRecord(
+                            fileName,
+                            formatSize(finalBytes),
+                            "Alındı",
+                            success ? "Tamamlandı" : "Başarısız",
+                            time,
+                            savedPath.toFile()
+                    ));
+                    refreshHistory();
+                    feedbackConsumer.accept(success
+                            ? fileName + " kaydedildi: " + savedPath
+                            : fileName + " kaydedilirken hata oluştu.");
+                });
+            }
+
+            @Override
+            public void onTransferError(String message) {
+                SwingUtilities.invokeLater(() -> {
+                    if (!transferring) {
+                        progressBar.setVisible(false);
+                    }
+                    feedbackConsumer.accept(message);
+                });
+            }
+
+            @Override
+            public void onTransfersCanceled() {
+                SwingUtilities.invokeLater(() -> {
+                    if (!transferring) {
+                        progressBar.setVisible(false);
+                    }
+                });
+            }
+        };
+    }
+
+    private void addHistoryRecord(TransferRecord record) {
+        records.add(0, record);
+        while (records.size() > MAX_RECORDS) {
+            records.remove(records.size() - 1);
+        }
     }
 
     public void refreshOnZoom() {
@@ -159,12 +211,14 @@ public class FilesView extends JPanel {
         dropIconView.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         selectedFileLabel = new JLabel("Dosyayı buraya sürükleyin veya tıklayıp seçin", SwingConstants.CENTER);
+        selectedFileLabel.putClientProperty("html.disable", Boolean.TRUE);
         selectedFileLabel.setFont(Theme.FONT_BODY_BOLD);
         selectedFileLabel.setForeground(Theme.TEXT_PRIMARY);
         selectedFileLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
         selectedFileLabel.setMinimumSize(new Dimension(0, 0));
 
         selectedSizeLabel = new JLabel("Fotoğraf, PDF, APK, ZIP veya herhangi bir dosya", SwingConstants.CENTER);
+        selectedSizeLabel.putClientProperty("html.disable", Boolean.TRUE);
         selectedSizeLabel.setFont(Theme.FONT_SMALL);
         selectedSizeLabel.setForeground(Theme.TEXT_MUTED);
         selectedSizeLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -262,8 +316,9 @@ public class FilesView extends JPanel {
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
 
-        Path incomingDir = resolveIncomingDir();
+        Path incomingDir = IncomingFileReceiver.resolveIncomingDir();
         JLabel savePathInfo = new JLabel("Klasör: " + incomingDir, SwingConstants.RIGHT);
+        savePathInfo.putClientProperty("html.disable", Boolean.TRUE);
         savePathInfo.setFont(Theme.FONT_SMALL);
         savePathInfo.setForeground(Theme.TEXT_MUTED);
         savePathInfo.setMinimumSize(new Dimension(0, 0));
@@ -312,7 +367,7 @@ public class FilesView extends JPanel {
 
     private void openIncomingDirectory() {
         try {
-            Path dir = resolveIncomingDir();
+            Path dir = IncomingFileReceiver.resolveIncomingDir();
             Files.createDirectories(dir);
             openReceivedTarget(dir.toFile(), false);
         } catch (Exception ex) {
@@ -395,7 +450,7 @@ public class FilesView extends JPanel {
                 progressBar.setVisible(false);
 
                 String time = LocalTime.now().format(TIME_FORMAT);
-                records.add(0, new TransferRecord(
+                addHistoryRecord(new TransferRecord(
                         targetFile.getName(),
                         formatSize(targetFile.length()),
                         "Gönderildi",
@@ -451,6 +506,7 @@ public class FilesView extends JPanel {
 
         String fullName = rec.fileName() + "  (" + rec.sizeText() + ")";
         JLabel nameLabel = new JLabel(fullName);
+        nameLabel.putClientProperty("html.disable", Boolean.TRUE);
         nameLabel.setFont(Theme.FONT_BODY);
         nameLabel.setForeground(Theme.TEXT_PRIMARY);
         nameLabel.setToolTipText(fullName);
@@ -496,150 +552,19 @@ public class FilesView extends JPanel {
     }
 
     public void handleIncomingStart(String payload) {
-        if (payload == null || payload.isBlank()) {
-            return;
-        }
-        String[] parts = payload.split("\\|", 3);
-        if (parts.length < 3) {
-            return;
-        }
-        String fileId = parts[0];
-        String safeName = sanitizeFileName(parts[1]);
-        long totalBytes = 0L;
-        try {
-            totalBytes = Long.parseLong(parts[2].trim());
-        } catch (NumberFormatException ignored) {
-        }
-        final long expectedBytes = totalBytes;
-        receiveExecutor.submit(() -> {
-            try {
-                Path dir = resolveIncomingDir();
-                Files.createDirectories(dir);
-                Path dest = uniquePath(dir, safeName);
-                BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream(dest.toFile()));
-                incomingSessions.put(fileId, new IncomingSession(safeName, expectedBytes, dest, out));
-                SwingUtilities.invokeLater(() -> {
-                    if (!transferring) {
-                        progressBar.setValue(0);
-                        progressBar.setString("Alınıyor: " + safeName + " (%0)");
-                        progressBar.setVisible(true);
-                    }
-                    feedbackConsumer.accept("Telefondan dosya alınıyor: " + safeName);
-                });
-            } catch (Exception ex) {
-                SwingUtilities.invokeLater(() -> feedbackConsumer.accept("Dosya alınamadı: " + ex.getMessage()));
-            }
-        });
+        incomingReceiver.handleStart(payload);
     }
 
     public void handleIncomingChunk(String payload) {
-        if (payload == null) {
-            return;
-        }
-        int sep = payload.indexOf('|');
-        if (sep <= 0) {
-            return;
-        }
-        String fileId = payload.substring(0, sep);
-        String b64 = payload.substring(sep + 1);
-        receiveExecutor.submit(() -> {
-            IncomingSession session = incomingSessions.get(fileId);
-            if (session == null) {
-                return;
-            }
-            try {
-                byte[] bytes = Base64.getDecoder().decode(b64);
-                session.outputStream.write(bytes);
-                session.receivedBytes += bytes.length;
-                long now = System.currentTimeMillis();
-                if (now - session.lastProgressUiMs >= 120L) {
-                    session.lastProgressUiMs = now;
-                    int pct = session.totalBytes <= 0 ? 0 : (int) Math.min(100, (session.receivedBytes * 100L) / session.totalBytes);
-                    long got = session.receivedBytes;
-                    long total = session.totalBytes;
-                    SwingUtilities.invokeLater(() -> {
-                        if (!transferring) {
-                            progressBar.setValue(pct);
-                            progressBar.setString("Alınıyor: " + session.fileName + " (" + pct + "% • " + formatSize(got) + " / " + formatSize(total) + ")");
-                            progressBar.setVisible(true);
-                        }
-                    });
-                }
-            } catch (Exception ex) {
-                incomingSessions.remove(fileId);
-                closeQuietly(session.outputStream);
-                SwingUtilities.invokeLater(() -> {
-                    if (!transferring) {
-                        progressBar.setVisible(false);
-                    }
-                    feedbackConsumer.accept("Dosya alma hatası: " + ex.getMessage());
-                });
-            }
-        });
+        incomingReceiver.handleChunk(payload);
     }
 
     public void handleIncomingEnd(String payload) {
-        String fileId = payload == null ? "" : payload.trim();
-        if (fileId.isEmpty()) {
-            return;
-        }
-        receiveExecutor.submit(() -> {
-            IncomingSession session = incomingSessions.remove(fileId);
-            if (session == null) {
-                return;
-            }
-            boolean ok = true;
-            try {
-                session.outputStream.flush();
-                session.outputStream.close();
-            } catch (IOException ex) {
-                ok = false;
-            }
-            long size = session.receivedBytes > 0 ? session.receivedBytes : session.totalBytes;
-            String time = LocalTime.now().format(TIME_FORMAT);
-            final boolean success = ok;
-            SwingUtilities.invokeLater(() -> {
-                if (!transferring) {
-                    progressBar.setVisible(false);
-                }
-                records.add(0, new TransferRecord(
-                        session.fileName,
-                        formatSize(size),
-                        "Alındı",
-                        success ? "Tamamlandı" : "Başarısız",
-                        time,
-                        session.destPath.toFile()
-                ));
-                refreshHistory();
-                feedbackConsumer.accept(success
-                        ? session.fileName + " kaydedildi: " + session.destPath
-                        : session.fileName + " kaydedilirken hata oluştu.");
-            });
-        });
+        incomingReceiver.handleEnd(payload);
     }
 
     public void cancelIncomingTransfers() {
-        receiveExecutor.submit(() -> {
-            if (incomingSessions.isEmpty()) {
-                return;
-            }
-            for (IncomingSession session : incomingSessions.values()) {
-                try {
-                    session.outputStream.close();
-                } catch (IOException ignored) {
-                }
-                try {
-                    Files.deleteIfExists(session.destPath);
-                } catch (IOException ignored) {
-                }
-            }
-            incomingSessions.clear();
-            SwingUtilities.invokeLater(() -> {
-                if (!transferring) {
-                    progressBar.setVisible(false);
-                }
-            });
-        });
+        incomingReceiver.cancelAll();
     }
 
     private void openReceivedTarget(File file, boolean openFolderOnly) {
@@ -657,7 +582,7 @@ public class FilesView extends JPanel {
             }
             if (os.contains("win")) {
                 if (openFolderOnly) {
-                    new ProcessBuilder("explorer.exe", "/select,\"" + file.getAbsolutePath() + "\"").start();
+                    new ProcessBuilder("explorer.exe", "/select," + file.getAbsolutePath()).start();
                     return;
                 }
                 if (java.awt.Desktop.isDesktopSupported()) {
@@ -687,142 +612,30 @@ public class FilesView extends JPanel {
         }
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Alınan Dosyayı Farklı Kaydet");
-        chooser.setSelectedFile(new File(resolveIncomingDir().getParent().toFile(), source.getName()));
+        Path parentDir = IncomingFileReceiver.resolveIncomingDir().getParent();
+        chooser.setSelectedFile(new File(parentDir != null ? parentDir.toFile() : source.getParentFile(), source.getName()));
         if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
             File dest = chooser.getSelectedFile();
             if (dest == null) {
                 return;
             }
-            try {
-                if (dest.getParentFile() != null) {
-                    Files.createDirectories(dest.getParentFile().toPath());
-                }
-                Files.copy(source.toPath(), dest.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                feedbackConsumer.accept("Kopyalandı: " + dest.getAbsolutePath());
-            } catch (Exception ex) {
-                feedbackConsumer.accept("Kaydedilemedi: " + ex.getMessage());
-            }
-        }
-    }
-
-    private static Path resolveIncomingDir() {
-        String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
-        if (os.contains("linux")) {
-            try {
-                Process p = new ProcessBuilder("xdg-user-dir", "DOWNLOAD").redirectErrorStream(true).start();
-                try (java.io.BufferedReader r = new java.io.BufferedReader(
-                        new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
-                    String line = r.readLine();
-                    if (p.waitFor() == 0 && line != null && !line.isBlank()) {
-                        Path xdg = Path.of(line.trim());
-                        if (xdg.isAbsolute()) {
-                            return xdg.resolve("AgaBridge");
-                        }
+            transferExecutor.submit(() -> {
+                try {
+                    if (dest.getParentFile() != null) {
+                        Files.createDirectories(dest.getParentFile().toPath());
                     }
+                    Files.copy(source.toPath(), dest.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    SwingUtilities.invokeLater(() -> feedbackConsumer.accept("Kopyalandı: " + dest.getAbsolutePath()));
+                } catch (Exception ex) {
+                    SwingUtilities.invokeLater(() -> feedbackConsumer.accept("Kaydedilemedi: " + ex.getMessage()));
                 }
-            } catch (Exception ignored) {
-            }
-        }
-        if (os.contains("win")) {
-            Path winDownloads = resolveWindowsDownloadsDir();
-            if (winDownloads != null) {
-                return winDownloads.resolve("AgaBridge");
-            }
-        }
-        Path home = Path.of(System.getProperty("user.home"));
-        Path downloads = home.resolve("Downloads");
-        if (!Files.isDirectory(downloads)) {
-            Path trDownloads = home.resolve("İndirilenler");
-            if (Files.isDirectory(trDownloads)) {
-                downloads = trDownloads;
-            }
-        }
-        return downloads.resolve("AgaBridge");
-    }
-
-    private static Path resolveWindowsDownloadsDir() {
-        try {
-            Process p = new ProcessBuilder(
-                    "reg.exe", "query",
-                    "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
-                    "/v", "{374DE290-123F-4565-9164-39C4925E467B}"
-            ).redirectErrorStream(true).start();
-            try (java.io.BufferedReader r = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.Charset.defaultCharset()))) {
-                String line;
-                while ((line = r.readLine()) != null) {
-                    if (line.contains("{374DE290-123F-4565-9164-39C4925E467B}")) {
-                        String[] parts = line.trim().split("\\s{2,}");
-                        if (parts.length >= 3) {
-                            String raw = parts[parts.length - 1].trim();
-                            String userProfile = System.getenv("USERPROFILE");
-                            if (userProfile != null && !userProfile.isBlank()) {
-                                raw = raw.replace("%USERPROFILE%", userProfile).replace("%userprofile%", userProfile);
-                            }
-                            if (!raw.isBlank() && !raw.contains("%")) {
-                                Path path = Path.of(raw);
-                                if (path.isAbsolute()) {
-                                    return path;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
-        } catch (Exception ignored) {
-        }
-        return null;
-    }
-
-    private static Path uniquePath(Path dir, String fileName) {
-        Path candidate = dir.resolve(fileName);
-        if (!Files.exists(candidate)) {
-            return candidate;
-        }
-        int dot = fileName.lastIndexOf('.');
-        String base = dot > 0 ? fileName.substring(0, dot) : fileName;
-        String ext = dot > 0 ? fileName.substring(dot) : "";
-        for (int i = 1; i < 10_000; i++) {
-            Path alt = dir.resolve(base + " (" + i + ")" + ext);
-            if (!Files.exists(alt)) {
-                return alt;
-            }
-        }
-        return dir.resolve(System.currentTimeMillis() + "_" + fileName);
-    }
-
-    private static String sanitizeFileName(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "dosya_" + System.currentTimeMillis();
-        }
-        String clean = raw.replace('\\', '/');
-        int slash = clean.lastIndexOf('/');
-        if (slash >= 0) {
-            clean = clean.substring(slash + 1);
-        }
-        clean = clean.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
-        return clean.isEmpty() ? "dosya_" + System.currentTimeMillis() : clean;
-    }
-
-    private static void closeQuietly(BufferedOutputStream out) {
-        if (out != null) {
-            try {
-                out.close();
-            } catch (IOException ignored) {
-            }
+            });
         }
     }
 
     public void shutdown() {
         transferExecutor.shutdownNow();
-        receiveExecutor.submit(() -> {
-            for (IncomingSession session : incomingSessions.values()) {
-                closeQuietly(session.outputStream);
-            }
-            incomingSessions.clear();
-        });
-        receiveExecutor.shutdown();
+        incomingReceiver.shutdown();
     }
 
     private static String formatSize(long bytes) {

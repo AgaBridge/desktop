@@ -36,11 +36,12 @@ public final class SessionCrypto {
     private final Object recvLock = new Object();
     private long sendSeq = 0L;
     private long lastRecvSeq = -1L;
-    private byte[] expectedRecvPrefix = null;
+    private final byte[] expectedRecvPrefix;
 
-    private SessionCrypto(byte[] keyBytes, byte[] sendPrefix, byte[] channelBinding) {
+    private SessionCrypto(byte[] keyBytes, byte[] sendPrefix, byte[] expectedRecvPrefix, byte[] channelBinding) {
         this.aesKey = new SecretKeySpec(keyBytes, "AES");
         this.sendPrefix = sendPrefix;
+        this.expectedRecvPrefix = expectedRecvPrefix;
         this.channelBinding = channelBinding;
     }
 
@@ -75,8 +76,14 @@ public final class SessionCrypto {
         if (parts.length != 2) {
             throw new GeneralSecurityException("Gecersiz KEY_EXCHANGE formati.");
         }
-        byte[] peerPubBytes = Base64.getDecoder().decode(parts[0].trim());
-        byte[] peerNonce = Base64.getDecoder().decode(parts[1].trim());
+        byte[] peerPubBytes;
+        byte[] peerNonce;
+        try {
+            peerPubBytes = Base64.getDecoder().decode(parts[0].trim());
+            peerNonce = Base64.getDecoder().decode(parts[1].trim());
+        } catch (IllegalArgumentException ex) {
+            throw new GeneralSecurityException("Bozuk Base64 KEY_EXCHANGE verisi.", ex);
+        }
         if (peerNonce.length < 16) {
             throw new GeneralSecurityException("Gecersiz nonce uzunlugu.");
         }
@@ -107,13 +114,16 @@ public final class SessionCrypto {
         cb.update(serverNonce);
         byte[] binding = cb.digest();
 
-        // Her yon icin benzersiz 4-byte IV on eki (nonce'lardan turetilir, cakisma imkansiz)
-        byte[] sendPrefix = isServer
-                ? Arrays.copyOfRange(serverNonce, 0, 4)
-                : Arrays.copyOfRange(clientNonce, 0, 4);
+        // Her yon icin nonce'lardan turetilen ve yon biti (bit 7) ayristirilmis 4-byte IV on eki
+        byte[] clientPrefix = Arrays.copyOfRange(clientNonce, 0, 4);
+        clientPrefix[0] = (byte) (clientPrefix[0] & 0x7F);
+        byte[] serverPrefix = Arrays.copyOfRange(serverNonce, 0, 4);
+        serverPrefix[0] = (byte) ((serverPrefix[0] & 0x7F) | 0x80);
+        byte[] sendPrefix = isServer ? serverPrefix : clientPrefix;
+        byte[] expectedRecvPrefix = isServer ? clientPrefix : serverPrefix;
         Arrays.fill(sharedSecret, (byte) 0);
 
-        return new SessionCrypto(aesKeyBytes, sendPrefix, binding);
+        return new SessionCrypto(aesKeyBytes, sendPrefix, expectedRecvPrefix, binding);
     }
 
     public String computeAuthProof(String secretCredential, String domain) throws GeneralSecurityException {
@@ -165,16 +175,19 @@ public final class SessionCrypto {
             if (wireLine == null || !wireLine.startsWith(ENC_PREFIX)) {
                 throw new GeneralSecurityException("Sifresiz mesaj reddedildi.");
             }
-            byte[] combined = Base64.getDecoder().decode(wireLine.substring(ENC_PREFIX.length()).trim());
+            byte[] combined;
+            try {
+                combined = Base64.getDecoder().decode(wireLine.substring(ENC_PREFIX.length()).trim());
+            } catch (IllegalArgumentException ex) {
+                throw new GeneralSecurityException("Bozuk Base64 sifreli paket.", ex);
+            }
             if (combined.length < IV_LEN + 16) {
                 throw new GeneralSecurityException("Bozuk sifreli paket.");
             }
             byte[] iv = Arrays.copyOfRange(combined, 0, IV_LEN);
             byte[] prefix = Arrays.copyOfRange(iv, 0, 4);
             long seq = ByteBuffer.wrap(iv, 4, 8).getLong();
-            if (expectedRecvPrefix == null) {
-                expectedRecvPrefix = prefix;
-            } else if (!Arrays.equals(expectedRecvPrefix, prefix)) {
+            if (!Arrays.equals(expectedRecvPrefix, prefix)) {
                 throw new GeneralSecurityException("Gecersiz oturum IV on eki.");
             }
             if (seq <= lastRecvSeq) {

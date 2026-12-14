@@ -560,6 +560,7 @@ public class HomeView extends JPanel {
         mediaBadgeDot.setFont(Theme.FONT_SMALL);
         mediaBadgeDot.setForeground(Theme.TEXT_MUTED);
         mediaPlayerLabel = new JLabel("Telefonda Çalan Medya · Boşta");
+        mediaPlayerLabel.putClientProperty("html.disable", Boolean.TRUE);
         mediaPlayerLabel.setFont(Theme.FONT_SMALL);
         mediaPlayerLabel.setForeground(Theme.TEXT_SECONDARY);
         mediaPlayerLabel.setMinimumSize(new Dimension(0, 0));
@@ -567,6 +568,7 @@ public class HomeView extends JPanel {
         badgeRow.add(mediaPlayerLabel, BorderLayout.CENTER);
 
         mediaTitleLabel = new JLabel("Telefonda şu an çalan medya yok");
+        mediaTitleLabel.putClientProperty("html.disable", Boolean.TRUE);
         mediaTitleLabel.setFont(Theme.FONT_TITLE);
         mediaTitleLabel.setForeground(Theme.TEXT_PRIMARY);
         mediaTitleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -574,6 +576,7 @@ public class HomeView extends JPanel {
         mediaTitleLabel.setToolTipText("Telefonda şu an çalan medya yok");
 
         mediaSubtitleLabel = new JLabel("Spotify, YouTube Music veya başka bir oynatıcı açıldığında burada görünür");
+        mediaSubtitleLabel.putClientProperty("html.disable", Boolean.TRUE);
         mediaSubtitleLabel.setFont(Theme.FONT_SMALL);
         mediaSubtitleLabel.setForeground(Theme.TEXT_SECONDARY);
         mediaSubtitleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -733,6 +736,7 @@ public class HomeView extends JPanel {
         bodyBox.addMouseListener(copyBodyClick);
 
         lastClipBodyLabel = new JLabel("Henüz senkronize edilen pano metni yok.");
+        lastClipBodyLabel.putClientProperty("html.disable", Boolean.TRUE);
         lastClipBodyLabel.setFont(Theme.FONT_BODY);
         lastClipBodyLabel.setForeground(Theme.TEXT_SECONDARY);
         lastClipBodyLabel.setMinimumSize(new Dimension(0, 0));
@@ -1179,6 +1183,7 @@ public class HomeView extends JPanel {
         right.setOpaque(false);
 
         latestSnippetLabel = new JLabel("Son pano: -");
+        latestSnippetLabel.putClientProperty("html.disable", Boolean.TRUE);
         latestSnippetLabel.setFont(Theme.FONT_SMALL);
         latestSnippetLabel.setForeground(Theme.TEXT_MUTED);
 
@@ -1375,6 +1380,7 @@ public class HomeView extends JPanel {
                 Color stripeColor = isCall ? Theme.SUCCESS : Theme.ACCENT;
 
                 RoundedPanel row = new RoundedPanel(12, Theme.BG_INPUT, Theme.BORDER, new BorderLayout(10, 0));
+                row.putClientProperty("html.disable", Boolean.TRUE);
                 row.setBorder(new EmptyBorder(8, 10, 8, 12));
                 row.setAlignmentX(Component.LEFT_ALIGNMENT);
                 row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -1391,6 +1397,7 @@ public class HomeView extends JPanel {
 
                 String appTag = (item.app() == null || item.app().isBlank()) ? "Telefon" : item.app();
                 JLabel meta = new JLabel(appTag + " · " + item.formattedTime());
+                meta.putClientProperty("html.disable", Boolean.TRUE);
                 meta.setFont(Theme.FONT_SMALL);
                 meta.setForeground(stripeColor);
                 meta.setMinimumSize(new Dimension(0, 0));
@@ -1402,6 +1409,7 @@ public class HomeView extends JPanel {
                         : titleText;
                 String cleanLine = line.replace('\r', ' ').replace('\n', ' ').trim();
                 JLabel content = new JLabel(truncate(cleanLine, 90));
+                content.putClientProperty("html.disable", Boolean.TRUE);
                 content.setFont(Theme.FONT_BODY);
                 content.setForeground(Theme.TEXT_PRIMARY);
                 content.setMinimumSize(new Dimension(0, 0));

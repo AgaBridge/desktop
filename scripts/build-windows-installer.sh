@@ -10,7 +10,11 @@ if ! command -v makensis >/dev/null 2>&1; then
 fi
 
 if [[ "${SKIP_GRADLE:-0}" != "1" ]]; then
-    ./gradlew installDist --offline --no-daemon
+    GRADLE_ARGS=(--no-daemon)
+    if [[ "${OFFLINE:-0}" == "1" ]]; then
+        GRADLE_ARGS+=(--offline)
+    fi
+    ./gradlew installDist "${GRADLE_ARGS[@]}"
 fi
 
 WORK_DIR="$PROJECT_DIR/build/win-installer"
@@ -66,7 +70,7 @@ public class IconToIco {
 JAVA
 
 javac -cp "$PROJECT_DIR/build/install/AgaBridge/lib/*" "$WORK_DIR/IconToIco.java"
-java -cp "$WORK_DIR:$PROJECT_DIR/build/install/AgaBridge/lib/*" IconToIco "$ICON_PNG" "$ICON_ICO"
+java -Djava.awt.headless=true -cp "$WORK_DIR:$PROJECT_DIR/build/install/AgaBridge/lib/*" IconToIco "$ICON_PNG" "$ICON_ICO"
 
 cat << 'VBS' > "$STAGE_DIR/AgaBridge.vbs"
 Set fso = CreateObject("Scripting.FileSystemObject")
@@ -150,11 +154,18 @@ cmd = """" & javawPath & """ -Dfile.encoding=UTF-8 --enable-native-access=ALL-UN
 shell.Run cmd, 0, False
 VBS
 
-OUT_EXE="$PROJECT_DIR/build/distributions/AgaBridge-Setup-0.1.0.exe"
+OUT_EXE="$PROJECT_DIR/build/distributions/AgaBridge-Lite-Setup-0.1.0.exe"
 NSIS_ENV=(env LC_ALL=C)
+NSIS_TMP=""
+cleanup_nsis() {
+    if [[ -n "$NSIS_TMP" && -d "$NSIS_TMP" ]]; then
+        rm -rf "$NSIS_TMP"
+    fi
+}
+trap cleanup_nsis EXIT
+
 if [[ ! -f /usr/share/nsis/Stubs/zlib-x86-unicode && -f /usr/share/nsis/Stubs/zlib-amd64-unicode ]]; then
-    NSIS_TMP="/tmp/agabridge-nsis-root"
-    rm -rf "$NSIS_TMP"
+    NSIS_TMP="$(mktemp -d)"
     mkdir -p "$NSIS_TMP/Stubs"
     ln -s /usr/share/nsis/Bin "$NSIS_TMP/Bin"
     ln -s /usr/share/nsis/Contrib "$NSIS_TMP/Contrib"

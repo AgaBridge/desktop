@@ -22,7 +22,7 @@ SetCompressor /SOLID lzma
 !define MUI_FINISHPAGE_RUN_TEXT "${APP_NAME} uygulamasını şimdi başlat"
 
 Function LaunchApp
-    ExecShell "open" "$INSTDIR\AgaBridge.vbs"
+    Exec 'wscript.exe "$INSTDIR\AgaBridge.vbs"'
 FunctionEnd
 
 !insertmacro MUI_PAGE_WELCOME

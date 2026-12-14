@@ -261,6 +261,7 @@ public final class InstanceCoordinator {
             Path parent = infoPath.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
+                SecureFilePermissions.restrictDirectoryToOwner(parent);
             }
             Properties props = new Properties();
             props.setProperty("port", String.valueOf(record.port()));
@@ -270,6 +271,7 @@ public final class InstanceCoordinator {
             try (Writer writer = Files.newBufferedWriter(infoPath, StandardCharsets.UTF_8)) {
                 props.store(writer, "AgaBridge Active Instance");
             }
+            SecureFilePermissions.restrictFileToOwner(infoPath);
         } catch (IOException ignored) {
         }
     }

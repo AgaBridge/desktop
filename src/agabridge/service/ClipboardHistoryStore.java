@@ -49,12 +49,14 @@ public class ClipboardHistoryStore {
             Path parent = historyPath.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
+                SecureFilePermissions.restrictDirectoryToOwner(parent);
             }
             List<String> lines = new ArrayList<>(items.size());
             for (ClipboardItem item : items) {
                 lines.add(toJsonLine(item));
             }
             Files.write(historyPath, lines, StandardCharsets.UTF_8);
+            SecureFilePermissions.restrictFileToOwner(historyPath);
         } catch (IOException ignored) {
         }
     }

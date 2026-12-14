@@ -95,7 +95,8 @@ public class MainFrame extends JFrame {
     private final ScreenMirrorService screenMirrorService;
     private final InstanceCoordinator instanceCoordinator;
     private final boolean forceStartMinimized;
-    private AppSettings currentSettings;
+    private volatile AppSettings currentSettings;
+    private final java.util.concurrent.atomic.AtomicBoolean shuttingDown = new java.util.concurrent.atomic.AtomicBoolean(false);
     private boolean wasConnected = false;
 
     private RailIconButton homeRailBtn;
@@ -841,6 +842,9 @@ public class MainFrame extends JFrame {
     }
 
     private void shutdownAndExit() {
+        if (!shuttingDown.compareAndSet(false, true)) {
+            return;
+        }
         if (pingTimer != null) {
             pingTimer.stop();
         }
@@ -1257,11 +1261,13 @@ public class MainFrame extends JFrame {
         }
         remoteGamepadView.setShowLatency(updated.showLatency());
         if (updated.showLatency() && transport.getState().connected()) {
-            latencyPill.setVisible(true);
+            latencyPillWanted = true;
+            updateLatencyPillVisibility();
             pingTimer.start();
             transport.sendPing(String.valueOf(System.nanoTime()));
         } else {
-            latencyPill.setVisible(false);
+            latencyPillWanted = false;
+            updateLatencyPillVisibility();
             pingTimer.stop();
         }
         transport.updateSettings(updated);

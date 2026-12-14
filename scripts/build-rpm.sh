@@ -15,7 +15,11 @@ if ! command -v rpmbuild >/dev/null 2>&1; then
 fi
 
 if [[ "${SKIP_GRADLE:-0}" != "1" ]]; then
-    ./gradlew installDist --offline --no-daemon
+    GRADLE_ARGS=(--no-daemon)
+    if [[ "${OFFLINE:-0}" == "1" ]]; then
+        GRADLE_ARGS+=(--offline)
+    fi
+    ./gradlew installDist "${GRADLE_ARGS[@]}"
 fi
 
 STAGE_DIR="$PROJECT_DIR/build/rpm-stage"
@@ -70,6 +74,7 @@ jpackage \
     --linux-menu-group "Utility;Network;" \
     --dest "$PROJECT_DIR/build/distributions" \
     "${RUNTIME_ARGS[@]}" \
+    --java-options "-Dfile.encoding=UTF-8" \
     --java-options "--enable-native-access=ALL-UNNAMED" \
     --java-options "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED" \
     --java-options "--add-opens=java.desktop/sun.awt=ALL-UNNAMED"

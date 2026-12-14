@@ -4,6 +4,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-blue.svg)](#platform-desteği-ve-paketleme)
 [![Releases](https://img.shields.io/badge/İndir-Releases-brightgreen.svg)](https://github.com/AgaBridge/desktop/releases)
 [![Encryption](https://img.shields.io/badge/Şifreleme-ECDH%20%2B%20AES--256--GCM-green.svg)](#güvenlik-ve-haberleşme-protokolü)
+[![License: GPL v3](https://img.shields.io/badge/Lisans-GPL--3.0-blue.svg)](LICENSE)
 [![Android Repo](https://img.shields.io/badge/Android-AgaBridge%2Fandroid-3DDC84.svg)](https://github.com/AgaBridge/android)
 
 **AgaBridge**, Linux ve Windows bilgisayarlar ile Android cihazlar arasında bulut veya üçüncü parti sunucuya ihtiyaç duymadan doğrudan yerel ağ (Wi-Fi/LAN) veya Bluetooth üzerinden çalışan açık kaynaklı cihaz köprüsüdür.
@@ -23,6 +24,7 @@ Bu depo, Java 25 ve özel çizimli koyu temalı Swing arayüzü ile geliştirile
 - [Platform Desteği ve Paketleme](#platform-desteği-ve-paketleme)
 - [Proje Yapısı](#proje-yapısı)
 - [Doğrulama Testleri](#doğrulama-testleri)
+- [Lisans](#lisans)
 - [Geliştirme Süreci ve Yapay Zeka Desteği](#geliştirme-süreci-ve-yapay-zeka-desteği)
 
 ---
@@ -179,7 +181,7 @@ AgaBridge, pencere kapalıyken bile pano, bildirim, medya ve dosya senkronizasyo
 
 ### Servis Kurulum Betikleri
 
-- **Linux (`systemd --user`):**
+- **Linux (`~/.config/autostart/agabridge.desktop` — varsa eski `systemd --user` servisini temizler):**
   - Kurulum: `./scripts/install-service.sh`
   - Kaldırma: `./scripts/uninstall-service.sh`
 - **Windows:**
@@ -198,8 +200,8 @@ Depoda dağıtım paketleri üretmek için hazır betikler bulunur (`jpackage` /
 | --- | --- | --- |
 | Linux AppImage | `./scripts/build-appimage.sh` | Taşınabilir `AgaBridge` AppImage paketi |
 | Linux RPM (Fedora vb.) | `./scripts/build-rpm.sh` | `rpmbuild` + `jpackage` ile `.rpm` paketi |
-| Windows Kurulum (Windows'ta) | `scripts\build-windows-setup.bat` | `jpackage` + Inno Setup (`scripts/installer.iss`) |
-| Windows Kurulum (Linux'tan çapraz) | `./scripts/build-windows-installer.sh` | `makensis` + NSIS (`scripts/installer.nsi`) |
+| Windows Kurulum (Windows'ta) | `scripts\build-windows-setup.bat` | `jpackage` (gömülü Java 25) + Inno Setup (`AgaBridge-Setup-0.1.0.exe`) |
+| Windows Kurulum (Linux'tan çapraz) | `./scripts/build-windows-installer.sh` | `makensis` + NSIS (`AgaBridge-Lite-Setup-0.1.0.exe`, harici Java 25 gerektirir) |
 | Dağıtım Klasörü | `./gradlew installDist` | `build/install/AgaBridge/` altında çalışmaya hazır paket |
 
 ---
@@ -228,11 +230,23 @@ Depoda dağıtım paketleri üretmek için hazır betikler bulunur (`jpackage` /
 Masaüstü çekirdek katmanı (`PairingPayload`, `SyncMessage`, `DiscoveryPacket`, `SessionCrypto`, ayar/pano kalıcılığı, gerçek LAN TCP soketi, UDP keşfi, yeniden bağlanma, ekran yansıtma akışı ve tek-örnek koordinasyonu) `test/agabridge/CoreVerificationTest.java` ile doğrulanır:
 
 ```bash
+./gradlew test
+```
+
+Alternatif olarak doğrudan `javac` / `java` ile çalıştırmak için:
+
+```bash
 ./gradlew installDist
 mkdir -p build/test-classes
 javac -cp "build/install/AgaBridge/lib/*" -d build/test-classes test/agabridge/CoreVerificationTest.java
 java -ea -cp "build/test-classes:build/install/AgaBridge/lib/*" agabridge.CoreVerificationTest
 ```
+
+---
+
+## Lisans
+
+Bu proje **GNU General Public License v3.0 (GPL-3.0)** ile lisanslanmıştır. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakabilirsiniz.
 
 ---
 

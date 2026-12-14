@@ -461,7 +461,7 @@ public final class BluetoothBridgeService {
     private volatile String adapterLabel = "";
     private volatile String adapterAddress = "";
 
-    private Process linuxProcess;
+    private volatile Process linuxProcess;
     private PrintWriter linuxWriter;
     private WindowsRfcommServer windowsServer;
 
@@ -746,6 +746,7 @@ public final class BluetoothBridgeService {
         private volatile String localAddress = "";
         private MemorySegment registeredQuerySet;
         private Thread acceptThread;
+        private final java.util.Set<Long> activeClientSockets = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
         WindowsRfcommServer(int localTcpPort, String uuidStr) {
             this.localTcpPort = localTcpPort;
@@ -951,6 +952,14 @@ public final class BluetoothBridgeService {
         }
 
         private void bridgeClient(long btClientSock) {
+            activeClientSockets.add(btClientSock);
+            AtomicBoolean btClosed = new AtomicBoolean(false);
+            Runnable closeBtOnce = () -> {
+                if (btClosed.compareAndSet(false, true)) {
+                    activeClientSockets.remove(btClientSock);
+                    closeNativeSocketQuietly(btClientSock);
+                }
+            };
             try (Socket tcp = new Socket("127.0.0.1", localTcpPort)) {
                 tcp.setTcpNoDelay(true);
                 InputStream tcpIn = tcp.getInputStream();
@@ -975,7 +984,7 @@ public final class BluetoothBridgeService {
                         }
                     } catch (Throwable ignored) {
                     } finally {
-                        closeNativeSocketQuietly(btClientSock);
+                        closeBtOnce.run();
                     }
                 }, "agabridge-bt-win-tx");
                 tcpToBt.setDaemon(true);
@@ -996,12 +1005,17 @@ public final class BluetoothBridgeService {
                 }
             } catch (Throwable ignored) {
             } finally {
-                closeNativeSocketQuietly(btClientSock);
+                closeBtOnce.run();
             }
         }
 
         void stop() {
             running = false;
+            for (Long cSock : new java.util.ArrayList<>(activeClientSockets)) {
+                if (activeClientSockets.remove(cSock)) {
+                    closeNativeSocketQuietly(cSock);
+                }
+            }
             if (registeredQuerySet != null && wsaSetServiceWFn != null) {
                 try {
                     int ignored = (int) wsaSetServiceWFn.invokeExact(registeredQuerySet, RNRSERVICE_DELETE, 0);

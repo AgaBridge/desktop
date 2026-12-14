@@ -395,6 +395,7 @@ public class ClipboardView extends JPanel {
     private JPanel buildItemCard(ClipboardItem item, int index) {
         RoundedPanel row = new RoundedPanel(12, Theme.BG_CARD, Theme.BORDER, new BorderLayout(10, 0));
         row.setBorder(new EmptyBorder(6, 10, 6, 8));
+        row.putClientProperty("html.disable", Boolean.TRUE);
 
         boolean fromPhone = item.source() == Source.PHONE;
         RoundedPanel badge = new RoundedPanel(
@@ -414,6 +415,7 @@ public class ClipboardView extends JPanel {
 
         String singleLineText = item.content().replaceAll("\\s+", " ").trim();
         JLabel contentLabel = new JLabel(singleLineText);
+        contentLabel.putClientProperty("html.disable", Boolean.TRUE);
         contentLabel.setForeground(Theme.TEXT_PRIMARY);
         contentLabel.setFont(Theme.FONT_BODY);
         contentLabel.setToolTipText(item.content());

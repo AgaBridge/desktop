@@ -10,7 +10,11 @@ if ! command -v jpackage >/dev/null 2>&1; then
 fi
 
 if [[ "${SKIP_GRADLE:-0}" != "1" ]]; then
-    ./gradlew installDist --offline --no-daemon
+    GRADLE_ARGS=(--no-daemon)
+    if [[ "${OFFLINE:-0}" == "1" ]]; then
+        GRADLE_ARGS+=(--offline)
+    fi
+    ./gradlew installDist "${GRADLE_ARGS[@]}"
 fi
 
 STAGE_DIR="$PROJECT_DIR/build/appimage"
@@ -20,11 +24,6 @@ rm -rf "$STAGE_DIR"
 mkdir -p "$APP_OUT" "$APPDIR/usr" "$PROJECT_DIR/build/distributions"
 
 ICON_PNG="$STAGE_DIR/agabridge.png"
-jshell_or_java_icon() {
-    python3 - << 'PY' 2>/dev/null || true
-# Placeholder fallback handled by Java below if assets/logo.png does not exist
-PY
-}
 
 cat << 'JAVA' > "$STAGE_DIR/IconExport.java"
 import agabridge.ui.AppLogo;
@@ -67,6 +66,7 @@ jpackage \
     --icon "$ICON_PNG" \
     --dest "$APP_OUT" \
     "${RUNTIME_ARGS[@]}" \
+    --java-options "-Dfile.encoding=UTF-8" \
     --java-options "--enable-native-access=ALL-UNNAMED" \
     --java-options "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED" \
     --java-options "--add-opens=java.desktop/sun.awt=ALL-UNNAMED"

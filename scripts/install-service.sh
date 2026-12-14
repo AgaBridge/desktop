@@ -44,7 +44,7 @@ cat << EOF > "$AUTOSTART_DIR/agabridge.desktop"
 Type=Application
 Name=AgaBridge
 Comment=Telefon ve masaüstü arasında pano, dosya ve uzaktan kontrol köprüsü
-Exec=$EXEC_BIN --minimized
+Exec="$EXEC_BIN" --minimized
 Path=$WORK_DIR
 Icon=$ICON_PATH
 Terminal=false

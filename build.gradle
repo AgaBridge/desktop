@@ -25,6 +25,11 @@ sourceSets {
             srcDirs = ['src']
         }
     }
+    test {
+        java {
+            srcDirs = ['test']
+        }
+    }
 }
 
 application {
@@ -65,7 +70,9 @@ distributions {
         contents {
             from('scripts') {
                 into 'scripts'
-                exclude '__pycache__'
+                include 'tray_helper.py', 'bt_bridge.py', 'win_media_helper.ps1',
+                        'install-service.sh', 'uninstall-service.sh',
+                        'install-service.bat', 'uninstall-service.bat'
             }
             from('assets') {
                 into 'assets'
@@ -82,4 +89,28 @@ tasks.named('processResources') {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+}
+
+tasks.register('verifyCore', JavaExec) {
+    group = 'verification'
+    description = 'Runs CoreVerificationTest with assertions enabled.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'agabridge.CoreVerificationTest'
+    def osName = System.getProperty('os.name', '').toLowerCase(Locale.ROOT)
+    def verifyJvmArgs = [
+            '-ea',
+            '-Dfile.encoding=UTF-8',
+            '--enable-native-access=ALL-UNNAMED',
+            '--add-opens=java.desktop/sun.awt=ALL-UNNAMED'
+    ]
+    if (osName.contains('win')) {
+        verifyJvmArgs.add('--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED')
+    } else if (osName.contains('linux')) {
+        verifyJvmArgs.add('--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED')
+    }
+    jvmArgs = verifyJvmArgs
+}
+
+tasks.named('test') {
+    dependsOn 'verifyCore'
 }

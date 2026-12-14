@@ -238,11 +238,13 @@ public class NotificationsView extends JPanel {
         String appTag = (item.app() == null || item.app().isBlank()) ? item.source().getLabel() : item.app();
         String metaText = item.source().getLabel() + " · " + appTag + " · " + item.formattedTime();
         JLabel metaLabel = new JLabel(metaText);
+        metaLabel.putClientProperty("html.disable", Boolean.TRUE);
         metaLabel.setFont(Theme.FONT_SMALL);
         metaLabel.setForeground(accent);
         metaLabel.setMinimumSize(new Dimension(0, 0));
 
         JLabel titleLabel = new JLabel(truncate(item.title(), 100));
+        titleLabel.putClientProperty("html.disable", Boolean.TRUE);
         titleLabel.setFont(Theme.FONT_BODY_BOLD);
         titleLabel.setForeground(Theme.TEXT_PRIMARY);
         titleLabel.setMinimumSize(new Dimension(0, 0));
@@ -254,6 +256,7 @@ public class NotificationsView extends JPanel {
 
         if (item.body() != null && !item.body().isBlank() && !item.body().equals(item.title())) {
             JLabel bodyLabel = new JLabel(truncate(item.body(), 150));
+            bodyLabel.putClientProperty("html.disable", Boolean.TRUE);
             bodyLabel.setFont(Theme.FONT_BODY);
             bodyLabel.setForeground(Theme.TEXT_SECONDARY);
             bodyLabel.setMinimumSize(new Dimension(0, 0));

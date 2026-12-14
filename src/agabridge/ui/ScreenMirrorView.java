@@ -77,7 +77,6 @@ public class ScreenMirrorView extends JPanel {
 
     private StyledButton startStopBtn;
     private StyledButton popOutBtn;
-    private StyledButton pinBtn;
     private final List<StyledButton> presetButtons = new ArrayList<>();
     private RoundedPanel streamBadge;
     private JLabel streamBadgeLabel;
@@ -102,7 +101,8 @@ public class ScreenMirrorView extends JPanel {
     private volatile int streamWidth = 0;
     private volatile int streamHeight = 0;
     private volatile int currentFps = 0;
-    private long lastReportedFpsUpdateMs = 0L;
+    private volatile long lastReportedFpsUpdateMs = 0L;
+    private volatile Boolean cachedFfmpegAvailable = null;
 
     public ScreenMirrorView(
             ScreenMirrorService mirrorService,
@@ -128,6 +128,20 @@ public class ScreenMirrorView extends JPanel {
 
         wireMirrorService();
         refreshUiState();
+        probeFfmpegAsync();
+    }
+
+    private void probeFfmpegAsync() {
+        Thread t = new Thread(() -> {
+            cachedFfmpegAvailable = mirrorService.isFfmpegAvailable();
+            SwingUtilities.invokeLater(() -> {
+                if (screenCanvas != null) {
+                    screenCanvas.repaint();
+                }
+            });
+        }, "agabridge-ffmpeg-probe");
+        t.setDaemon(true);
+        t.start();
     }
 
     private JPanel buildStagePanel() {
@@ -187,20 +201,6 @@ public class ScreenMirrorView extends JPanel {
         touchBadgeLabel.setForeground(Theme.WARNING);
         touchBadge.add(touchBadgeLabel);
 
-        pinBtn = new StyledButton(
-                "Üstte Tut",
-                Theme.BG_INPUT,
-                Theme.BG_CARD_ALT,
-                Theme.TEXT_SECONDARY,
-                10,
-                Theme.FONT_SMALL,
-                Theme.BORDER_SUBTLE
-        );
-        pinBtn.setMinHeight(28);
-        pinBtn.setMargin(new Insets(4, 10, 4, 10));
-        pinBtn.setVisible(false);
-        pinBtn.addActionListener(e -> toggleAlwaysOnTop());
-
         popOutBtn = new StyledButton(
                 "Ayrı Pencere",
                 Theme.BG_INPUT,
@@ -216,7 +216,6 @@ public class ScreenMirrorView extends JPanel {
 
         card.add(streamBadge);
         card.add(touchBadge);
-        card.add(pinBtn);
         card.add(popOutBtn);
         return card;
     }
@@ -489,7 +488,9 @@ public class ScreenMirrorView extends JPanel {
             emitFeedback("Ekran yansıtma yalnızca Wi-Fi bağlantısında kullanılabilir.");
             return;
         }
-        if (!mirrorService.isFfmpegAvailable()) {
+        boolean hasFfmpeg = cachedFfmpegAvailable != null ? cachedFfmpegAvailable : mirrorService.isFfmpegAvailable();
+        cachedFfmpegAvailable = hasFfmpeg;
+        if (!hasFfmpeg) {
             boolean win = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
             emitFeedback(win
                     ? "Sistemde ffmpeg bulunamadı. Kurulum: winget install Gyan.FFmpeg"
@@ -831,12 +832,6 @@ public class ScreenMirrorView extends JPanel {
         }
 
         popOutBtn.setText(poppedOut ? "Ana Pencereye Al" : "Ayrı Pencere");
-        pinBtn.setVisible(poppedOut);
-        pinBtn.setColors(
-                alwaysOnTop ? Theme.ACCENT : Theme.BG_INPUT,
-                alwaysOnTop ? Theme.ACCENT_HOVER : Theme.BG_CARD_ALT,
-                alwaysOnTop ? Color.WHITE : Theme.TEXT_SECONDARY
-        );
 
         if (popoutStartStopBtn != null) {
             if (streaming) {
@@ -1197,7 +1192,7 @@ public class ScreenMirrorView extends JPanel {
             } else if (connectionMode == ConnectionMode.BLUETOOTH) {
                 titleText = "Wi-Fi Bağlantısı Gerekli";
                 subText = "Bluetooth bant genişliği canlı H.264 akışı için yeterli değildir; lütfen Wi-Fi üzerinden bağlanın.";
-            } else if (!mirrorService.isFfmpegAvailable()) {
+            } else if (Boolean.FALSE.equals(cachedFfmpegAvailable)) {
                 titleText = "ffmpeg Bulunamadı";
                 boolean win = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
                 subText = win

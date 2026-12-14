@@ -11,13 +11,11 @@ import agabridge.protocol.SyncMessage;
 import agabridge.protocol.SyncMessage.Type;
 import agabridge.service.PairingStore.StoredPairing;
 import java.io.BufferedInputStream;
-import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
@@ -47,6 +45,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -71,6 +70,19 @@ public class LanSyncTransport implements SyncTransport {
     private static final int SESSION_READ_TIMEOUT_MS = 55_000;
     private static final long KEEPALIVE_INTERVAL_SEC = 20L;
     private static final long IP_WATCH_INTERVAL_SEC = 5L;
+    private static final int MAX_HANDSHAKE_LINE_BYTES = 16_384;
+    private static final int MAX_SESSION_LINE_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_CONCURRENT_CLIENTS = 8;
+    private static final int MAX_STREAM_NONCES_PER_SESSION = 512;
+
+    private enum AuthMatch {
+        NONE,
+        TOKEN,
+        CODE
+    }
+
+    private final Semaphore clientSlots = new Semaphore(MAX_CONCURRENT_CLIENTS);
+    private final Set<String> usedVideoStreamNonces = new LinkedHashSet<>();
 
     private volatile boolean running = false;
     private volatile ScreenStreamHandler screenStreamHandler;
@@ -79,7 +91,7 @@ public class LanSyncTransport implements SyncTransport {
     private ExecutorService acceptExecutor;
     private ScheduledExecutorService maintenanceExecutor;
     private Socket activeClientSocket;
-    private PrintWriter activeClientWriter;
+    private volatile PrintWriter activeClientWriter;
     private SessionCrypto activeClientCrypto;
     private int failedAuthAttempts = 0;
     private long authLockoutUntilMs = 0L;
@@ -826,9 +838,25 @@ public class LanSyncTransport implements SyncTransport {
         while (running && serverSocket != null && !serverSocket.isClosed()) {
             try {
                 Socket client = serverSocket.accept();
+                if (!clientSlots.tryAcquire()) {
+                    try {
+                        client.close();
+                    } catch (IOException ignored) {
+                    }
+                    continue;
+                }
                 if (acceptExecutor != null && !acceptExecutor.isShutdown()) {
-                    acceptExecutor.submit(() -> handleClient(client));
+                    try {
+                        acceptExecutor.submit(() -> handleClient(client));
+                    } catch (Exception ex) {
+                        clientSlots.release();
+                        try {
+                            client.close();
+                        } catch (IOException ignored) {
+                        }
+                    }
                 } else {
+                    clientSlots.release();
                     client.close();
                 }
             } catch (IOException ex) {
@@ -840,18 +868,19 @@ public class LanSyncTransport implements SyncTransport {
     }
 
     private void handleClient(Socket client) {
-        try {
-            client.setTcpNoDelay(true);
-            client.setKeepAlive(true);
-            client.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
-        } catch (IOException ignored) {
-        }
         try (Socket socket = client) {
+            try {
+                socket.setTcpNoDelay(true);
+                socket.setKeepAlive(true);
+                socket.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
+            } catch (IOException ignored) {
+            }
+
             InputStream rawIn = socket.getInputStream();
             OutputStream rawOut = socket.getOutputStream();
 
-            // Ilk satir BufferedReader olusturulmadan bayt bayt okunur; boylece SCREEN_STREAM ikili baytlari tampona takilmaz.
-            String helloLine = readUtf8Line(rawIn, 16_384);
+            // Ilk satir BufferedInputStream olusturulmadan bayt bayt okunur; boylece SCREEN_STREAM ikili baytlari tampona takilmaz.
+            String helloLine = readUtf8Line(rawIn, MAX_HANDSHAKE_LINE_BYTES);
             if (helloLine == null) {
                 return;
             }
@@ -867,7 +896,7 @@ public class LanSyncTransport implements SyncTransport {
                 return;
             }
 
-            BufferedReader reader = new BufferedReader(new InputStreamReader(rawIn, StandardCharsets.UTF_8));
+            BufferedInputStream bufferedIn = new BufferedInputStream(rawIn, 16_384);
             PrintWriter writer = new PrintWriter(new OutputStreamWriter(rawOut, StandardCharsets.UTF_8), true);
 
             if (firstMsg.type() != Type.KEY_EXCHANGE) {
@@ -887,13 +916,13 @@ public class LanSyncTransport implements SyncTransport {
                         SessionCrypto.encodeHelloPayload(serverKp, serverNonce)
                 );
                 writer.println(serverHello.toJson());
-            } catch (GeneralSecurityException ex) {
+            } catch (GeneralSecurityException | IllegalArgumentException ex) {
                 writer.println(SyncMessage.create(Type.PAIR_REJECT, settings.deviceName(), "", "Anahtar anlaşması başarısız.").toJson());
                 return;
             }
 
             // 2. Sifreli tunel icinde PAIR_REQUEST kimlik dogrulamasi (HMAC + channel binding)
-            String encryptedAuthLine = reader.readLine();
+            String encryptedAuthLine = readUtf8Line(bufferedIn, MAX_HANDSHAKE_LINE_BYTES);
             if (encryptedAuthLine == null) {
                 return;
             }
@@ -919,7 +948,8 @@ public class LanSyncTransport implements SyncTransport {
                 }
             }
 
-            if (authMsg.type() != Type.PAIR_REQUEST || !isValidEncryptedCredential(authMsg, crypto)) {
+            AuthMatch authMatch = authenticateEncryptedCredential(authMsg, crypto);
+            if (authMsg.type() != Type.PAIR_REQUEST || authMatch == AuthMatch.NONE) {
                 synchronized (this) {
                     failedAuthAttempts++;
                     if (failedAuthAttempts >= 5) {
@@ -948,7 +978,12 @@ public class LanSyncTransport implements SyncTransport {
 
             String serverProof;
             try {
-                serverProof = crypto.computeAuthProof(sessionToken, "SERVER_OK:");
+                if (authMatch == AuthMatch.CODE) {
+                    String expectedCode = p.pairingCode().replace("-", "").trim();
+                    serverProof = crypto.computeAuthProof(expectedCode, "SERVER_OK_CODE:" + sessionToken);
+                } else {
+                    serverProof = crypto.computeAuthProof(sessionToken, "SERVER_OK:");
+                }
             } catch (GeneralSecurityException ex) {
                 return;
             }
@@ -979,11 +1014,11 @@ public class LanSyncTransport implements SyncTransport {
             notifyStatus(peerName + " bağlandı (AES-256-GCM şifreli).");
 
             String wireLine;
-            while (running && (wireLine = reader.readLine()) != null) {
+            while (running && (wireLine = readUtf8Line(bufferedIn, MAX_SESSION_LINE_BYTES)) != null) {
                 String plainLine;
                 try {
                     plainLine = crypto.decryptLine(wireLine);
-                } catch (GeneralSecurityException ex) {
+                } catch (GeneralSecurityException | IllegalArgumentException ex) {
                     notifyStatus("Şifre doğrulama hatası nedeniyle bağlantı sonlandırıldı.");
                     break;
                 }
@@ -998,6 +1033,7 @@ public class LanSyncTransport implements SyncTransport {
                     handleClientDisconnected();
                 }
             }
+            clientSlots.release();
         }
     }
 
@@ -1039,6 +1075,14 @@ public class LanSyncTransport implements SyncTransport {
     }
 
     private void handleIncomingScreenStream(Socket socket, InputStream rawIn, OutputStream rawOut, SyncMessage streamReq) throws IOException {
+        String[] parts = streamReq.payload() == null ? new String[0] : streamReq.payload().split("\\|");
+        String streamNonce = parts.length >= 3 ? parts[2].trim() : "";
+        if (!isValidHexNonce(streamNonce)) {
+            rawOut.write("ERR\n".getBytes(StandardCharsets.UTF_8));
+            rawOut.flush();
+            return;
+        }
+
         byte[] videoAesKey;
         byte[] videoIvPrefix;
         ScreenStreamHandler handler = this.screenStreamHandler;
@@ -1046,15 +1090,26 @@ public class LanSyncTransport implements SyncTransport {
             if (!state.connected()
                     || activeClientCrypto == null
                     || handler == null
-                    || !activeClientCrypto.verifyAuthProof(state.pairingPayload().token(), "VIDEO_STREAM:", streamReq.token())) {
+                    || usedVideoStreamNonces.size() >= MAX_STREAM_NONCES_PER_SESSION
+                    || !usedVideoStreamNonces.add(streamNonce)) {
+                rawOut.write("ERR\n".getBytes(StandardCharsets.UTF_8));
+                rawOut.flush();
+                return;
+            }
+            if (!activeClientCrypto.verifyAuthProof(
+                    state.pairingPayload().token(),
+                    "VIDEO_STREAM:" + streamNonce,
+                    streamReq.token())) {
+                usedVideoStreamNonces.remove(streamNonce);
                 rawOut.write("ERR\n".getBytes(StandardCharsets.UTF_8));
                 rawOut.flush();
                 return;
             }
             try {
-                videoAesKey = activeClientCrypto.deriveSubKey("AgaBridge-Video-AES256-GCM-v1");
-                videoIvPrefix = Arrays.copyOf(activeClientCrypto.deriveSubKey("AgaBridge-Video-IV-v1"), 4);
+                videoAesKey = activeClientCrypto.deriveSubKey("AgaBridge-Video-AES256-GCM-v2|" + streamNonce);
+                videoIvPrefix = Arrays.copyOf(activeClientCrypto.deriveSubKey("AgaBridge-Video-IV-v2|" + streamNonce), 4);
             } catch (GeneralSecurityException ex) {
+                usedVideoStreamNonces.remove(streamNonce);
                 rawOut.write("ERR\n".getBytes(StandardCharsets.UTF_8));
                 rawOut.flush();
                 return;
@@ -1065,7 +1120,6 @@ public class LanSyncTransport implements SyncTransport {
         int h = 1280;
         int fps = 30;
         try {
-            String[] parts = streamReq.payload().split("\\|");
             if (parts.length >= 1) {
                 String[] wh = parts[0].split("x");
                 if (wh.length == 2) {
@@ -1083,6 +1137,20 @@ public class LanSyncTransport implements SyncTransport {
         rawOut.write("OK\n".getBytes(StandardCharsets.UTF_8));
         rawOut.flush();
         handler.onIncomingStream(socket, rawIn, videoAesKey, videoIvPrefix, w, h, fps);
+    }
+
+    private static boolean isValidHexNonce(String s) {
+        if (s == null || s.length() < 16 || s.length() > 64) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!hex) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static String readUtf8Line(InputStream in, int maxBytes) throws IOException {
@@ -1105,14 +1173,17 @@ public class LanSyncTransport implements SyncTransport {
         return buf.size() > 0 ? buf.toString(StandardCharsets.UTF_8) : null;
     }
 
-    private synchronized boolean isValidEncryptedCredential(SyncMessage authMsg, SessionCrypto crypto) {
+    private synchronized AuthMatch authenticateEncryptedCredential(SyncMessage authMsg, SessionCrypto crypto) {
         PairingPayload current = state.pairingPayload();
         boolean tokenMatch = !current.token().isBlank()
                 && crypto.verifyAuthProof(current.token(), "CLIENT_TOKEN:", authMsg.token());
+        if (tokenMatch) {
+            return AuthMatch.TOKEN;
+        }
         String expectedCode = current.pairingCode().replace("-", "").trim();
         boolean codeMatch = !expectedCode.isBlank()
                 && crypto.verifyAuthProof(expectedCode, "CLIENT_CODE:", authMsg.payload());
-        return tokenMatch || codeMatch;
+        return codeMatch ? AuthMatch.CODE : AuthMatch.NONE;
     }
 
     private boolean sendEncryptedDirect(PrintWriter writer, SessionCrypto crypto, SyncMessage msg) {
@@ -1154,6 +1225,7 @@ public class LanSyncTransport implements SyncTransport {
     }
 
     private void closeActiveClient() {
+        usedVideoStreamNonces.clear();
         synchronized (writeLock) {
             activeClientWriter = null;
             activeClientCrypto = null;
@@ -1205,7 +1277,7 @@ public class LanSyncTransport implements SyncTransport {
         int part1 = 100 + random.nextInt(900);
         int part2 = 100 + random.nextInt(900);
         String code = part1 + "-" + part2;
-        String token = generateToken(16);
+        String token = generateToken(32);
         String host = detectLocalLanIp();
         return new PairingPayload(
                 ProtocolConstants.PROTOCOL_VERSION,

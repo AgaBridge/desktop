@@ -69,8 +69,8 @@ public final class DesktopMediaService {
     private volatile long lastPollTimeMs = 0L;
     private volatile boolean started = false;
 
-    private Process winHelperProcess;
-    private PrintWriter winHelperWriter;
+    private volatile Process winHelperProcess;
+    private volatile PrintWriter winHelperWriter;
     private volatile boolean winHelperReady = false;
 
     public DesktopMediaService(BooleanSupplier isConnectedSupplier, Consumer<String> onMediaStateJson) {
@@ -182,8 +182,13 @@ public final class DesktopMediaService {
 
     public void stop() {
         started = false;
-        stopWindowsHelper();
         scheduler.shutdownNow();
+        try {
+            scheduler.awaitTermination(300, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+        stopWindowsHelper();
     }
 
     private void startWindowsHelper() {
@@ -228,9 +233,10 @@ public final class DesktopMediaService {
                         String t = line.trim();
                         if ("READY".equals(t)) {
                             winHelperReady = true;
-                            if (isConnectedSupplier.getAsBoolean() && winHelperWriter != null) {
-                                winHelperWriter.println("PUSH");
-                                winHelperWriter.flush();
+                            PrintWriter writer = winHelperWriter;
+                            if (isConnectedSupplier.getAsBoolean() && writer != null) {
+                                writer.println("PUSH");
+                                writer.flush();
                             }
                         } else if (t.startsWith("MEDIA_JSON:")) {
                             String json = t.substring(11).trim();
@@ -381,9 +387,16 @@ public final class DesktopMediaService {
                 if ($lower.Contains("msedge") -or $lower.Contains("edge")) { return "Edge" }
                 if ($lower.Contains("firefox")) { return "Firefox" }
                 if ($lower.Contains("brave")) { return "Brave" }
+                if ($lower.Contains("opera")) { return "Opera" }
                 if ($lower.Contains("vlc")) { return "VLC" }
                 if ($lower.Contains("zunemusic") -or $lower.Contains("mediaplayer")) { return "Media Player" }
+                if ($lower.Contains("foobar")) { return "foobar2000" }
+                if ($lower.Contains("applemusic") -or $lower.Contains("itunes")) { return "Apple Music" }
                 $clean = [System.IO.Path]::GetFileNameWithoutExtension($clean)
+                if ($clean.Contains('.')) {
+                    $parts = $clean.Split('.')
+                    $clean = $parts[$parts.Length - 1]
+                }
                 if ([string]::IsNullOrWhiteSpace($clean)) { return "Windows" }
                 return $clean
             }
@@ -436,12 +449,15 @@ public final class DesktopMediaService {
                     $pb = $current.GetPlaybackInfo()
                     if ($null -ne $pb -and $pb.PlaybackStatus -eq [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus]::Playing) { return $current }
                 }
+                $sessions = $mgr.GetSessions()
                 $fallback = $current
-                foreach ($s in $mgr.GetSessions()) {
-                    $pb = $s.GetPlaybackInfo()
-                    if ($null -ne $pb) {
-                        if ($pb.PlaybackStatus -eq [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus]::Playing) { return $s }
-                        if ($null -eq $fallback -and $pb.PlaybackStatus -eq [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus]::Paused) { $fallback = $s }
+                if ($null -ne $sessions) {
+                    foreach ($s in $sessions) {
+                        $pb = $s.GetPlaybackInfo()
+                        if ($null -ne $pb) {
+                            if ($pb.PlaybackStatus -eq [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus]::Playing) { return $s }
+                            if ($null -eq $fallback -and $pb.PlaybackStatus -eq [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus]::Paused) { $fallback = $s }
+                        }
                     }
                 }
                 return $fallback

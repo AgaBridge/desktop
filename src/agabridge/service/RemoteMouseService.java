@@ -557,86 +557,89 @@ public class RemoteMouseService {
         private MethodHandle writeFn;
         private MethodHandle closeFn;
 
+        private final Object ioLock = new Object();
         private Arena arena;
         private MemorySegment eventBuf;
         private int fd = -1;
 
         @Override
         public void open() throws Exception {
-            Linker linker = Linker.nativeLinker();
-            SymbolLookup libc = linker.defaultLookup();
+            synchronized (ioLock) {
+                Linker linker = Linker.nativeLinker();
+                SymbolLookup libc = linker.defaultLookup();
 
-            openFn = linker.downcallHandle(
-                    libc.find("open").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT)
-            );
-            ioctlNoArgFn = linker.downcallHandle(
-                    libc.find("ioctl").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG),
-                    Linker.Option.firstVariadicArg(2)
-            );
-            ioctlIntFn = linker.downcallHandle(
-                    libc.find("ioctl").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT),
-                    Linker.Option.firstVariadicArg(2)
-            );
-            ioctlPtrFn = linker.downcallHandle(
-                    libc.find("ioctl").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS),
-                    Linker.Option.firstVariadicArg(2)
-            );
-            writeFn = linker.downcallHandle(
-                    libc.find("write").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG)
-            );
-            closeFn = linker.downcallHandle(
-                    libc.find("close").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)
-            );
+                openFn = linker.downcallHandle(
+                        libc.find("open").orElseThrow(),
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT)
+                );
+                ioctlNoArgFn = linker.downcallHandle(
+                        libc.find("ioctl").orElseThrow(),
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG),
+                        Linker.Option.firstVariadicArg(2)
+                );
+                ioctlIntFn = linker.downcallHandle(
+                        libc.find("ioctl").orElseThrow(),
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT),
+                        Linker.Option.firstVariadicArg(2)
+                );
+                ioctlPtrFn = linker.downcallHandle(
+                        libc.find("ioctl").orElseThrow(),
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS),
+                        Linker.Option.firstVariadicArg(2)
+                );
+                writeFn = linker.downcallHandle(
+                        libc.find("write").orElseThrow(),
+                        FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG)
+                );
+                closeFn = linker.downcallHandle(
+                        libc.find("close").orElseThrow(),
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)
+                );
 
-            arena = Arena.ofShared();
-            eventBuf = arena.allocate(INPUT_EVENT_SIZE, 8);
-            MemorySegment devPath = arena.allocateFrom("/dev/uinput");
-            try {
-                fd = (int) openFn.invokeExact(devPath, O_WRONLY_NONBLOCK);
-                if (fd < 0) {
-                    throw new IllegalStateException("/dev/uinput açılamadı (fd=" + fd + ")");
+                arena = Arena.ofShared();
+                eventBuf = arena.allocate(INPUT_EVENT_SIZE, 8);
+                MemorySegment devPath = arena.allocateFrom("/dev/uinput");
+                try {
+                    fd = (int) openFn.invokeExact(devPath, O_WRONLY_NONBLOCK);
+                    if (fd < 0) {
+                        throw new IllegalStateException("/dev/uinput açılamadı (fd=" + fd + ")");
+                    }
+
+                    checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_EVBIT, (int) EV_SYN), "UI_SET_EVBIT(EV_SYN)");
+                    checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_EVBIT, (int) EV_KEY), "UI_SET_EVBIT(EV_KEY)");
+                    checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_EVBIT, (int) EV_REL), "UI_SET_EVBIT(EV_REL)");
+
+                    checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_KEYBIT, BTN_LEFT), "UI_SET_KEYBIT(BTN_LEFT)");
+                    checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_KEYBIT, BTN_RIGHT), "UI_SET_KEYBIT(BTN_RIGHT)");
+                    checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_KEYBIT, BTN_MIDDLE), "UI_SET_KEYBIT(BTN_MIDDLE)");
+                    for (int keyCode = 1; keyCode <= 115; keyCode++) {
+                        checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_KEYBIT, keyCode), "UI_SET_KEYBIT(" + keyCode + ")");
+                    }
+
+                    checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_RELBIT, (int) REL_X), "UI_SET_RELBIT(REL_X)");
+                    checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_RELBIT, (int) REL_Y), "UI_SET_RELBIT(REL_Y)");
+                    checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_RELBIT, (int) REL_WHEEL), "UI_SET_RELBIT(REL_WHEEL)");
+                    checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_RELBIT, (int) REL_HWHEEL), "UI_SET_RELBIT(REL_HWHEEL)");
+
+                    MemorySegment setup = arena.allocate(UINPUT_SETUP_SIZE, 4);
+                    setup.fill((byte) 0);
+                    setup.set(ValueLayout.JAVA_SHORT, 0, BUS_USB);
+                    setup.set(ValueLayout.JAVA_SHORT, 2, (short) 0x1234);
+                    setup.set(ValueLayout.JAVA_SHORT, 4, (short) 0x5678);
+                    setup.set(ValueLayout.JAVA_SHORT, 6, (short) 1);
+                    byte[] nameBytes = "AgaBridge Virtual Input".getBytes(StandardCharsets.UTF_8);
+                    MemorySegment.copy(nameBytes, 0, setup, ValueLayout.JAVA_BYTE, 8, Math.min(nameBytes.length, 79));
+
+                    checkIoctl((int) ioctlPtrFn.invokeExact(fd, UI_DEV_SETUP, setup), "UI_DEV_SETUP");
+                    checkIoctl((int) ioctlNoArgFn.invokeExact(fd, UI_DEV_CREATE), "UI_DEV_CREATE");
+                    Thread.sleep(60);
+                } catch (Throwable t) {
+                    close();
+                    if (t instanceof Exception ex) {
+                        throw ex;
+                    }
+                    throw new IllegalStateException(t);
                 }
-
-                checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_EVBIT, (int) EV_SYN), "UI_SET_EVBIT(EV_SYN)");
-                checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_EVBIT, (int) EV_KEY), "UI_SET_EVBIT(EV_KEY)");
-                checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_EVBIT, (int) EV_REL), "UI_SET_EVBIT(EV_REL)");
-
-                checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_KEYBIT, BTN_LEFT), "UI_SET_KEYBIT(BTN_LEFT)");
-                checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_KEYBIT, BTN_RIGHT), "UI_SET_KEYBIT(BTN_RIGHT)");
-                checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_KEYBIT, BTN_MIDDLE), "UI_SET_KEYBIT(BTN_MIDDLE)");
-                for (int keyCode = 1; keyCode <= 115; keyCode++) {
-                    checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_KEYBIT, keyCode), "UI_SET_KEYBIT(" + keyCode + ")");
-                }
-
-                checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_RELBIT, (int) REL_X), "UI_SET_RELBIT(REL_X)");
-                checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_RELBIT, (int) REL_Y), "UI_SET_RELBIT(REL_Y)");
-                checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_RELBIT, (int) REL_WHEEL), "UI_SET_RELBIT(REL_WHEEL)");
-                checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_RELBIT, (int) REL_HWHEEL), "UI_SET_RELBIT(REL_HWHEEL)");
-
-                MemorySegment setup = arena.allocate(UINPUT_SETUP_SIZE, 4);
-                setup.fill((byte) 0);
-                setup.set(ValueLayout.JAVA_SHORT, 0, BUS_USB);
-                setup.set(ValueLayout.JAVA_SHORT, 2, (short) 0x1234);
-                setup.set(ValueLayout.JAVA_SHORT, 4, (short) 0x5678);
-                setup.set(ValueLayout.JAVA_SHORT, 6, (short) 1);
-                byte[] nameBytes = "AgaBridge Virtual Input".getBytes(StandardCharsets.UTF_8);
-                MemorySegment.copy(nameBytes, 0, setup, ValueLayout.JAVA_BYTE, 8, Math.min(nameBytes.length, 79));
-
-                checkIoctl((int) ioctlPtrFn.invokeExact(fd, UI_DEV_SETUP, setup), "UI_DEV_SETUP");
-                checkIoctl((int) ioctlNoArgFn.invokeExact(fd, UI_DEV_CREATE), "UI_DEV_CREATE");
-                Thread.sleep(60);
-            } catch (Throwable t) {
-                close();
-                if (t instanceof Exception ex) {
-                    throw ex;
-                }
-                throw new IllegalStateException(t);
             }
         }
 
@@ -1068,20 +1071,23 @@ public class RemoteMouseService {
 
         @Override
         public void close() {
-            if (fd >= 0) {
-                try {
-                    int ignoredDestroy = (int) ioctlNoArgFn.invokeExact(fd, UI_DEV_DESTROY);
-                } catch (Throwable ignored) {
+            synchronized (ioLock) {
+                if (fd >= 0) {
+                    try {
+                        int ignoredDestroy = (int) ioctlNoArgFn.invokeExact(fd, UI_DEV_DESTROY);
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        int ignoredClose = (int) closeFn.invokeExact(fd);
+                    } catch (Throwable ignored) {
+                    }
+                    fd = -1;
                 }
-                try {
-                    int ignoredClose = (int) closeFn.invokeExact(fd);
-                } catch (Throwable ignored) {
+                eventBuf = null;
+                if (arena != null) {
+                    arena.close();
+                    arena = null;
                 }
-                fd = -1;
-            }
-            if (arena != null) {
-                arena.close();
-                arena = null;
             }
         }
 
@@ -1091,17 +1097,19 @@ public class RemoteMouseService {
         }
 
         private void emit(short type, short code, int value) {
-            if (fd < 0 || eventBuf == null) {
-                return;
-            }
-            eventBuf.set(ValueLayout.JAVA_LONG, 0, 0L);
-            eventBuf.set(ValueLayout.JAVA_LONG, 8, 0L);
-            eventBuf.set(ValueLayout.JAVA_SHORT, 16, type);
-            eventBuf.set(ValueLayout.JAVA_SHORT, 18, code);
-            eventBuf.set(ValueLayout.JAVA_INT, 20, value);
-            try {
-                long ignored = (long) writeFn.invokeExact(fd, eventBuf, (long) INPUT_EVENT_SIZE);
-            } catch (Throwable ignored) {
+            synchronized (ioLock) {
+                if (fd < 0 || eventBuf == null || arena == null) {
+                    return;
+                }
+                eventBuf.set(ValueLayout.JAVA_LONG, 0, 0L);
+                eventBuf.set(ValueLayout.JAVA_LONG, 8, 0L);
+                eventBuf.set(ValueLayout.JAVA_SHORT, 16, type);
+                eventBuf.set(ValueLayout.JAVA_SHORT, 18, code);
+                eventBuf.set(ValueLayout.JAVA_INT, 20, value);
+                try {
+                    long ignored = (long) writeFn.invokeExact(fd, eventBuf, (long) INPUT_EVENT_SIZE);
+                } catch (Throwable ignored) {
+                }
             }
         }
 

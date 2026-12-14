@@ -1567,7 +1567,8 @@ public class RemoteGamepadService {
      * Hicbir harici surucu kurulumu gerektirmeden Oyun Kolu girdilerini Klavye (WASD) ve Fareye cevirir.
      */
     private static final class KeyboardMouseGamepadDriver implements GamepadDriver {
-        private RemoteMouseService.InputDriver input;
+        private final Object driverLock = new Object();
+        private volatile RemoteMouseService.InputDriver input;
         private ScheduledExecutorService lookTicker;
         private ScheduledFuture<?> lookTask;
         private final Map<String, Boolean> keyStates = new HashMap<>();
@@ -1580,7 +1581,9 @@ public class RemoteGamepadService {
 
         @Override
         public void open() throws Exception {
-            input = RemoteMouseService.openBestInputDriver();
+            synchronized (driverLock) {
+                input = RemoteMouseService.openBestInputDriver();
+            }
             lookTicker = Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "agabridge-gamepad-km-look");
                 t.setDaemon(true);
@@ -1605,51 +1608,54 @@ public class RemoteGamepadService {
                 default -> null;
             };
             if (mapped != null) {
-                updateKeyHold(mapped, pressed);
+                synchronized (driverLock) {
+                    updateKeyHold(mapped, pressed);
+                }
             }
         }
 
         @Override
         public void setAxes(int lx, int ly, int rx, int ry, int lt, int rt) {
             int stickThresh = 9500;
-            updateKeyHold("W", ly < -stickThresh);
-            updateKeyHold("S", ly > stickThresh);
-            updateKeyHold("A", lx < -stickThresh);
-            updateKeyHold("D", lx > stickThresh);
-
             this.lookX = rx;
             this.lookY = ry;
 
-            boolean nextLt = lt >= 64;
-            if (nextLt != ltDown) {
-                ltDown = nextLt;
-                if (input != null) {
-                    if (nextLt) input.buttonDown("RIGHT");
-                    else input.buttonUp("RIGHT");
+            synchronized (driverLock) {
+                updateKeyHold("W", ly < -stickThresh);
+                updateKeyHold("S", ly > stickThresh);
+                updateKeyHold("A", lx < -stickThresh);
+                updateKeyHold("D", lx > stickThresh);
+
+                boolean nextLt = lt >= 64;
+                if (nextLt != ltDown) {
+                    ltDown = nextLt;
+                    if (input != null) {
+                        if (nextLt) input.buttonDown("RIGHT");
+                        else input.buttonUp("RIGHT");
+                    }
                 }
-            }
-            boolean nextRt = rt >= 64;
-            if (nextRt != rtDown) {
-                rtDown = nextRt;
-                if (input != null) {
-                    if (nextRt) input.buttonDown("LEFT");
-                    else input.buttonUp("LEFT");
+                boolean nextRt = rt >= 64;
+                if (nextRt != rtDown) {
+                    rtDown = nextRt;
+                    if (input != null) {
+                        if (nextRt) input.buttonDown("LEFT");
+                        else input.buttonUp("LEFT");
+                    }
                 }
             }
         }
 
         @Override
         public void setHat(int hx, int hy) {
-            updateKeyHold("UP", hy < 0);
-            updateKeyHold("DOWN", hy > 0);
-            updateKeyHold("LEFT", hx < 0);
-            updateKeyHold("RIGHT", hx > 0);
+            synchronized (driverLock) {
+                updateKeyHold("UP", hy < 0);
+                updateKeyHold("DOWN", hy > 0);
+                updateKeyHold("LEFT", hx < 0);
+                updateKeyHold("RIGHT", hx > 0);
+            }
         }
 
         private void tickRightStickLook() {
-            if (input == null) {
-                return;
-            }
             int rx = lookX;
             int ry = lookY;
             if (rx == 0 && ry == 0) {
@@ -1664,7 +1670,11 @@ public class RemoteGamepadService {
             remX = vx - dx;
             remY = vy - dy;
             if (dx != 0 || dy != 0) {
-                input.move(dx, dy);
+                synchronized (driverLock) {
+                    if (input != null) {
+                        input.move(dx, dy);
+                    }
+                }
             }
         }
 
@@ -1687,25 +1697,32 @@ public class RemoteGamepadService {
             }
             if (lookTicker != null) {
                 lookTicker.shutdownNow();
+                try {
+                    lookTicker.awaitTermination(500, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
                 lookTicker = null;
             }
-            if (input != null) {
-                for (Map.Entry<String, Boolean> entry : keyStates.entrySet()) {
-                    if (Boolean.TRUE.equals(entry.getValue())) {
-                        input.setKeyHold(entry.getKey(), false);
+            synchronized (driverLock) {
+                if (input != null) {
+                    for (Map.Entry<String, Boolean> entry : keyStates.entrySet()) {
+                        if (Boolean.TRUE.equals(entry.getValue())) {
+                            input.setKeyHold(entry.getKey(), false);
+                        }
                     }
+                    keyStates.clear();
+                    if (ltDown) {
+                        input.buttonUp("RIGHT");
+                        ltDown = false;
+                    }
+                    if (rtDown) {
+                        input.buttonUp("LEFT");
+                        rtDown = false;
+                    }
+                    input.close();
+                    input = null;
                 }
-                keyStates.clear();
-                if (ltDown) {
-                    input.buttonUp("RIGHT");
-                    ltDown = false;
-                }
-                if (rtDown) {
-                    input.buttonUp("LEFT");
-                    rtDown = false;
-                }
-                input.close();
-                input = null;
             }
         }
 
