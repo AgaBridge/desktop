@@ -49,6 +49,7 @@ public final class BluetoothBridgeService {
 
 
             PROFILE_PATH = f"/agabridge/rfcomm/profile_{os.getpid()}"
+            CANDIDATE_CHANNELS = (22, 23, 24, 25, 26, 27, 28, 29, 30, 19, 20, 21, 18)
 
 
             def close_socket_quietly(sock):
@@ -202,50 +203,118 @@ public final class BluetoothBridgeService {
                     om = dbus.Interface(bus.get_object("org.bluez", "/"), "org.freedesktop.DBus.ObjectManager")
                     objects = om.GetManagedObjects()
                     fallback = None
-                    for _path, ifaces in objects.items():
+                    for path, ifaces in objects.items():
                         adapter = ifaces.get("org.bluez.Adapter1")
                         if adapter is not None:
                             alias = str(adapter.get("Alias", adapter.get("Name", "Bluetooth")))
                             address = str(adapter.get("Address", ""))
                             powered = bool(adapter.get("Powered", False))
                             if powered and address:
-                                return alias, address, True
+                                return str(path), alias, address, True
                             if fallback is None and address:
-                                fallback = (alias, address, powered)
+                                fallback = (str(path), alias, address, powered)
                     if fallback is not None:
                         return fallback
                 except Exception:
                     pass
-                return "", "", False
+                return "", "", "", False
 
 
-            def register_bluez_profile(bus, service_uuid):
-                manager = dbus.Interface(bus.get_object("org.bluez", "/org/bluez"), "org.bluez.ProfileManager1")
-                opts = {
-                    "Role": "server",
-                    "Name": "AgaBridge",
-                    "AutoConnect": dbus.Boolean(True),
-                    "RequireAuthentication": dbus.Boolean(False),
-                    "RequireAuthorization": dbus.Boolean(False),
-                }
+            def is_rfcomm_channel_free(adapter_address, channel):
+                s = None
                 try:
-                    manager.RegisterProfile(PROFILE_PATH, service_uuid, opts)
-                    return manager, ""
-                except dbus.DBusException as ex:
-                    err_name = ex.get_dbus_name() or ""
-                    if "AlreadyExists" in err_name:
+                    s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
+                    s.bind((adapter_address, channel))
+                    return True
+                except OSError:
+                    return False
+                finally:
+                    if s is not None:
                         try:
-                            manager.UnregisterProfile(PROFILE_PATH)
+                            s.close()
                         except Exception:
                             pass
-                        try:
-                            manager.RegisterProfile(PROFILE_PATH, service_uuid, opts)
-                            return manager, ""
-                        except Exception as ex2:
-                            return None, f"BlueZ profili zaten baska bir ornekte kayitli ({ex2})"
-                    return None, f"BlueZ profili kaydedilemedi ({ex})"
-                except Exception as ex:
-                    return None, f"BlueZ profili kaydedilemedi ({ex})"
+
+
+            def build_sdp_record(service_uuid, channel):
+                return (
+                    '<?xml version="1.0" encoding="UTF-8" ?>\\n'
+                    '<record>\\n'
+                    '  <attribute id="0x0001">\\n'
+                    '    <sequence>\\n'
+                    f'      <uuid value="{service_uuid}"/>\\n'
+                    '      <uuid value="0x1101"/>\\n'
+                    '    </sequence>\\n'
+                    '  </attribute>\\n'
+                    '  <attribute id="0x0004">\\n'
+                    '    <sequence>\\n'
+                    '      <sequence>\\n'
+                    '        <uuid value="0x0100"/>\\n'
+                    '      </sequence>\\n'
+                    '      <sequence>\\n'
+                    '        <uuid value="0x0003"/>\\n'
+                    f'        <uint8 value="0x{channel:02x}"/>\\n'
+                    '      </sequence>\\n'
+                    '    </sequence>\\n'
+                    '  </attribute>\\n'
+                    '  <attribute id="0x0005">\\n'
+                    '    <sequence>\\n'
+                    '      <uuid value="0x1002"/>\\n'
+                    '    </sequence>\\n'
+                    '  </attribute>\\n'
+                    '  <attribute id="0x0009">\\n'
+                    '    <sequence>\\n'
+                    '      <sequence>\\n'
+                    '        <uuid value="0x1101"/>\\n'
+                    '        <uint16 value="0x0102"/>\\n'
+                    '      </sequence>\\n'
+                    '    </sequence>\\n'
+                    '  </attribute>\\n'
+                    '  <attribute id="0x0100">\\n'
+                    '    <text value="AgaBridge"/>\\n'
+                    '  </attribute>\\n'
+                    '</record>'
+                )
+
+
+            def register_bluez_profile(bus, service_uuid, adapter_address):
+                manager = dbus.Interface(bus.get_object("org.bluez", "/org/bluez"), "org.bluez.ProfileManager1")
+                free_channels = [c for c in CANDIDATE_CHANNELS if not adapter_address or is_rfcomm_channel_free(adapter_address, c)]
+                if not free_channels:
+                    free_channels = list(CANDIDATE_CHANNELS)
+
+                last_err = ""
+                for channel in free_channels:
+                    opts = {
+                        "Role": "server",
+                        "Name": "AgaBridge",
+                        "Channel": dbus.UInt16(channel),
+                        "ServiceRecord": build_sdp_record(service_uuid, channel),
+                        "AutoConnect": dbus.Boolean(False),
+                        "RequireAuthentication": dbus.Boolean(False),
+                        "RequireAuthorization": dbus.Boolean(False),
+                    }
+                    try:
+                        manager.RegisterProfile(PROFILE_PATH, service_uuid, opts)
+                        return manager, channel, ""
+                    except dbus.DBusException as ex:
+                        err_name = ex.get_dbus_name() or ""
+                        if "AlreadyExists" in err_name:
+                            try:
+                                manager.UnregisterProfile(PROFILE_PATH)
+                            except Exception:
+                                pass
+                            try:
+                                manager.RegisterProfile(PROFILE_PATH, service_uuid, opts)
+                                return manager, channel, ""
+                            except Exception as ex2:
+                                last_err = f"BlueZ profili baska bir ornekte kayitli ({ex2})"
+                        else:
+                            last_err = f"BlueZ profili kaydedilemedi (kanal {channel}: {ex})"
+                    except Exception as ex:
+                        last_err = f"BlueZ profili kaydedilemedi (kanal {channel}: {ex})"
+
+                return None, 0, last_err or "Uygun RFCOMM kanali bulunamadi"
 
 
             def main():
@@ -266,24 +335,26 @@ public final class BluetoothBridgeService {
                     sys.exit(2)
 
                 profile = AgaBridgeProfile(bus, PROFILE_PATH, tcp_port)
-                state = {"alias": "", "address": "", "powered": False, "manager": None, "registered": False}
+                state = {"adapter_path": "", "alias": "", "address": "", "powered": False, "manager": None, "registered": False, "channel": 0}
 
                 def emit_state():
                     if not state["address"]:
                         print("BT_UNAVAILABLE:Bluetooth adaptoru bulunamadi", flush=True)
                         return
                     if not state["registered"]:
-                        mgr, err = register_bluez_profile(bus, service_uuid)
+                        mgr, chan, err = register_bluez_profile(bus, service_uuid, state["address"])
                         if mgr is None:
                             print(f"BT_UNAVAILABLE:{err}", flush=True)
                             return
                         state["manager"] = mgr
+                        state["channel"] = chan
                         state["registered"] = True
                     tag = "ON" if state["powered"] else "OFF"
-                    print(f"BT_READY:{state['alias']}|{state['address']}|{tag}", flush=True)
+                    print(f"BT_READY:{state['alias']}|{state['address']}|{tag}|{state['channel']}", flush=True)
 
                 def refresh_adapter():
-                    alias, address, powered = detect_adapter_info(bus)
+                    path, alias, address, powered = detect_adapter_info(bus)
+                    state["adapter_path"] = path
                     state["alias"] = alias
                     state["address"] = address
                     state["powered"] = powered
@@ -312,6 +383,7 @@ public final class BluetoothBridgeService {
                 def on_interfaces_removed(_path, interfaces):
                     if "org.bluez.Adapter1" in interfaces:
                         state["registered"] = False
+                        state["channel"] = 0
                         refresh_adapter()
 
                 def on_bluez_owner_changed(name, _old_owner, new_owner):
@@ -320,11 +392,13 @@ public final class BluetoothBridgeService {
                     if not new_owner:
                         state["registered"] = False
                         state["manager"] = None
+                        state["channel"] = 0
                         state["address"] = ""
                         state["powered"] = False
                         print("BT_UNAVAILABLE:BlueZ servisi durdu", flush=True)
                     else:
                         state["registered"] = False
+                        state["channel"] = 0
                         GLib.timeout_add(500, lambda: (refresh_adapter(), False)[1])
 
                 try:
@@ -511,15 +585,20 @@ public final class BluetoothBridgeService {
                         }
                         String trimmed = line.trim();
                         if (trimmed.startsWith("BT_READY:")) {
-                            String[] parts = trimmed.substring(9).split("\\|", 3);
+                            String[] parts = trimmed.substring(9).split("\\|", 4);
                             String alias = parts.length > 0 ? parts[0] : "Bluetooth";
                             String mac = parts.length > 1 ? parts[1].trim().toUpperCase(Locale.ROOT) : "";
                             boolean powered = parts.length > 2 && "ON".equalsIgnoreCase(parts[2]);
+                            String channel = parts.length > 3 ? parts[3].trim() : "";
                             adapterAddress = mac;
                             adapterLabel = mac.isEmpty() ? alias : (alias + " (" + mac + ")");
                             available = powered;
+                            String readyText = "Bluetooth hazır · " + adapterLabel;
+                            if (!channel.isEmpty() && !"0".equals(channel)) {
+                                readyText += " · Kanal " + channel;
+                            }
                             statusText = powered
-                                    ? ("Bluetooth hazır · " + adapterLabel)
+                                    ? readyText
                                     : ("Bluetooth kapalı · Sistem ayarlarından açın (" + alias + ")");
                             gotFirstStatus.set(true);
                             initLatch.countDown();
@@ -644,7 +723,8 @@ public final class BluetoothBridgeService {
         private static final int NS_BTH = 16;
         private static final int RNRSERVICE_REGISTER = 0;
         private static final int RNRSERVICE_DELETE = 2;
-        private static final long INVALID_SOCKET = -1L;
+        private static final boolean IS_64_BIT = ValueLayout.ADDRESS.byteSize() == 8;
+        private static final long INVALID_SOCKET = IS_64_BIT ? -1L : 0xFFFFFFFFL;
 
         private final int localTcpPort;
         private final UUID serviceUuid;
@@ -659,6 +739,7 @@ public final class BluetoothBridgeService {
         private MethodHandle sendFn;
         private MethodHandle closesocketFn;
         private MethodHandle wsaSetServiceWFn;
+        private MethodHandle wsaGetLastErrorFn;
 
         private volatile boolean running = false;
         private volatile long serverSocket = INVALID_SOCKET;
@@ -678,7 +759,8 @@ public final class BluetoothBridgeService {
         int start() throws Throwable {
             arena = Arena.ofShared();
             Linker linker = Linker.nativeLinker();
-            SymbolLookup ws2 = SymbolLookup.libraryLookup("ws2_32.dll", arena);
+            SymbolLookup ws2 = SymbolLookup.libraryLookup("ws2_32.dll", Arena.global());
+            ValueLayout sockLayout = IS_64_BIT ? ValueLayout.JAVA_LONG : ValueLayout.JAVA_INT;
 
             MethodHandle wsaStartupFn = linker.downcallHandle(
                     ws2.find("WSAStartup").orElseThrow(),
@@ -686,50 +768,57 @@ public final class BluetoothBridgeService {
             );
             socketFn = linker.downcallHandle(
                     ws2.find("socket").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)
+                    FunctionDescriptor.of(sockLayout, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)
             );
             bindFn = linker.downcallHandle(
                     ws2.find("bind").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_INT)
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, sockLayout, ValueLayout.ADDRESS, ValueLayout.JAVA_INT)
             );
             getsocknameFn = linker.downcallHandle(
                     ws2.find("getsockname").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, sockLayout, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
             );
             listenFn = linker.downcallHandle(
                     ws2.find("listen").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT)
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, sockLayout, ValueLayout.JAVA_INT)
             );
             acceptFn = linker.downcallHandle(
                     ws2.find("accept").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
+                    FunctionDescriptor.of(sockLayout, sockLayout, ValueLayout.ADDRESS, ValueLayout.ADDRESS)
             );
             recvFn = linker.downcallHandle(
                     ws2.find("recv").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, sockLayout, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)
             );
             sendFn = linker.downcallHandle(
                     ws2.find("send").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, sockLayout, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)
             );
             closesocketFn = linker.downcallHandle(
                     ws2.find("closesocket").orElseThrow(),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG)
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, sockLayout)
             );
             wsaSetServiceWFn = linker.downcallHandle(
                     ws2.find("WSASetServiceW").orElseThrow(),
                     FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)
             );
+            wsaGetLastErrorFn = linker.downcallHandle(
+                    ws2.find("WSAGetLastError").orElseThrow(),
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT)
+            );
 
             MemorySegment wsaData = arena.allocate(512);
             int wsaRc = (int) wsaStartupFn.invokeExact((short) 0x0202, wsaData);
             if (wsaRc != 0) {
-                throw new IOException("WSAStartup basarisiz: " + wsaRc);
+                stop();
+                throw new IOException("WSAStartup başarısız: " + wsaRc);
             }
 
-            long sock = (long) socketFn.invokeExact(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM);
+            long sock = invokeSocket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM);
             if (sock == INVALID_SOCKET) {
-                throw new IOException("Bluetooth RFCOMM soketi acilamadi (adaptor kapali olabilir).");
+                int wsaErr = lastWsaError();
+                stop();
+                throw new IOException(describeWsaError("Bluetooth RFCOMM soketi açılamadı", wsaErr));
             }
             serverSocket = sock;
 
@@ -743,27 +832,30 @@ public final class BluetoothBridgeService {
             addr.set(ValueLayout.JAVA_SHORT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN), 0, (short) AF_BTH);
             addr.set(ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN), 26, -1);
 
-            int bindRc = (int) bindFn.invokeExact(sock, addr, 30);
+            int bindRc = invokeBind(sock, addr, 30);
             if (bindRc != 0) {
+                int wsaErr = lastWsaError();
                 stop();
-                throw new IOException("Bluetooth bind basarisiz (kod: " + bindRc + ").");
+                throw new IOException(describeWsaError("Bluetooth bind başarısız", wsaErr));
             }
 
             MemorySegment addrLen = arena.allocate(ValueLayout.JAVA_INT);
             addrLen.set(ValueLayout.JAVA_INT, 0, 30);
-            int nameRc = (int) getsocknameFn.invokeExact(sock, addr, addrLen);
+            int nameRc = invokeGetsockname(sock, addr, addrLen);
             if (nameRc != 0) {
+                int wsaErr = lastWsaError();
                 stop();
-                throw new IOException("Bluetooth kanal numarasi alinamadi.");
+                throw new IOException(describeWsaError("Bluetooth kanal numarası alınamadı", wsaErr));
             }
             int assignedChannel = addr.get(ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN), 26);
             long btAddrVal = addr.get(ValueLayout.JAVA_LONG_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN), 2);
             this.localAddress = formatBluetoothAddress(btAddrVal);
 
-            int listenRc = (int) listenFn.invokeExact(sock, 4);
+            int listenRc = invokeListen(sock, 4);
             if (listenRc != 0) {
+                int wsaErr = lastWsaError();
                 stop();
-                throw new IOException("Bluetooth listen basarisiz.");
+                throw new IOException(describeWsaError("Bluetooth listen başarısız", wsaErr));
             }
 
             registerSdpService(addr);
@@ -782,49 +874,57 @@ public final class BluetoothBridgeService {
             MemorySegment serviceName = allocateWideString(arena, "AgaBridge");
             MemorySegment comment = allocateWideString(arena, "AgaBridge Sync Service");
 
-            // CSADDR_INFO (64-bit Windows: 40 bytes)
-            // 0: SOCKET_ADDRESS LocalAddr (8 ptr + 4 int + 4 pad = 16)
-            // 16: SOCKET_ADDRESS RemoteAddr (16)
-            // 32: iSocketType (4), 36: iProtocol (4)
-            MemorySegment csAddr = arena.allocate(40, 8);
-            csAddr.fill((byte) 0);
-            csAddr.set(ValueLayout.ADDRESS, 0, localAddr);
-            csAddr.set(ValueLayout.JAVA_INT, 8, 30);
-            csAddr.set(ValueLayout.ADDRESS, 16, localAddr);
-            csAddr.set(ValueLayout.JAVA_INT, 24, 30);
-            csAddr.set(ValueLayout.JAVA_INT, 32, SOCK_STREAM);
-            csAddr.set(ValueLayout.JAVA_INT, 36, BTHPROTO_RFCOMM);
+            MemorySegment csAddr;
+            MemorySegment qs;
+            if (IS_64_BIT) {
+                // CSADDR_INFO (64-bit Windows: 40 bytes)
+                csAddr = arena.allocate(40, 8);
+                csAddr.fill((byte) 0);
+                csAddr.set(ValueLayout.ADDRESS, 0, localAddr);
+                csAddr.set(ValueLayout.JAVA_INT, 8, 30);
+                csAddr.set(ValueLayout.ADDRESS, 16, localAddr);
+                csAddr.set(ValueLayout.JAVA_INT, 24, 30);
+                csAddr.set(ValueLayout.JAVA_INT, 32, SOCK_STREAM);
+                csAddr.set(ValueLayout.JAVA_INT, 36, BTHPROTO_RFCOMM);
 
-            // WSAQUERYSETW (64-bit Windows: 120 bytes)
-            // 0: dwSize (4) + 4 pad
-            // 8: lpszServiceInstanceName (8)
-            // 16: lpServiceClassId (8)
-            // 24: lpVersion (8)
-            // 32: lpszComment (8)
-            // 40: dwNameSpace (4) + 4 pad
-            // 48: lpNSProviderId (8)
-            // 56: lpszContext (8)
-            // 64: dwNumberOfProtocols (4) + 4 pad
-            // 72: lpafpProtocols (8)
-            // 80: lpszQueryString (8)
-            // 88: dwNumberOfCsAddrs (4) + 4 pad
-            // 96: lpcsaBuffer (8)
-            // 104: dwOutputFlags (4) + 4 pad
-            // 112: lpBlob (8)
-            MemorySegment qs = arena.allocate(120, 8);
-            qs.fill((byte) 0);
-            qs.set(ValueLayout.JAVA_INT, 0, 120);
-            qs.set(ValueLayout.ADDRESS, 8, serviceName);
-            qs.set(ValueLayout.ADDRESS, 16, guidSeg);
-            qs.set(ValueLayout.ADDRESS, 32, comment);
-            qs.set(ValueLayout.JAVA_INT, 40, NS_BTH);
-            qs.set(ValueLayout.JAVA_INT, 88, 1);
-            qs.set(ValueLayout.ADDRESS, 96, csAddr);
+                // WSAQUERYSETW (64-bit Windows: 120 bytes)
+                qs = arena.allocate(120, 8);
+                qs.fill((byte) 0);
+                qs.set(ValueLayout.JAVA_INT, 0, 120);
+                qs.set(ValueLayout.ADDRESS, 8, serviceName);
+                qs.set(ValueLayout.ADDRESS, 16, guidSeg);
+                qs.set(ValueLayout.ADDRESS, 32, comment);
+                qs.set(ValueLayout.JAVA_INT, 40, NS_BTH);
+                qs.set(ValueLayout.JAVA_INT, 88, 1);
+                qs.set(ValueLayout.ADDRESS, 96, csAddr);
+            } else {
+                // CSADDR_INFO (32-bit Windows: 24 bytes)
+                csAddr = arena.allocate(24, 4);
+                csAddr.fill((byte) 0);
+                csAddr.set(ValueLayout.ADDRESS, 0, localAddr);
+                csAddr.set(ValueLayout.JAVA_INT, 4, 30);
+                csAddr.set(ValueLayout.ADDRESS, 8, localAddr);
+                csAddr.set(ValueLayout.JAVA_INT, 12, 30);
+                csAddr.set(ValueLayout.JAVA_INT, 16, SOCK_STREAM);
+                csAddr.set(ValueLayout.JAVA_INT, 20, BTHPROTO_RFCOMM);
+
+                // WSAQUERYSETW (32-bit Windows: 60 bytes)
+                qs = arena.allocate(60, 4);
+                qs.fill((byte) 0);
+                qs.set(ValueLayout.JAVA_INT, 0, 60);
+                qs.set(ValueLayout.ADDRESS, 4, serviceName);
+                qs.set(ValueLayout.ADDRESS, 8, guidSeg);
+                qs.set(ValueLayout.ADDRESS, 16, comment);
+                qs.set(ValueLayout.JAVA_INT, 20, NS_BTH);
+                qs.set(ValueLayout.JAVA_INT, 44, 1);
+                qs.set(ValueLayout.ADDRESS, 48, csAddr);
+            }
 
             int rc = (int) wsaSetServiceWFn.invokeExact(qs, RNRSERVICE_REGISTER, 0);
             if (rc != 0) {
+                int wsaErr = lastWsaError();
                 stop();
-                throw new IOException("Windows Bluetooth SDP servis kaydı başarısız (kod: " + rc + ").");
+                throw new IOException(describeWsaError("Windows Bluetooth SDP servis kaydı başarısız", wsaErr));
             }
             registeredQuerySet = qs;
         }
@@ -832,7 +932,7 @@ public final class BluetoothBridgeService {
         private void acceptLoop() {
             while (running && serverSocket != INVALID_SOCKET) {
                 try {
-                    long clientSock = (long) acceptFn.invokeExact(serverSocket, MemorySegment.NULL, MemorySegment.NULL);
+                    long clientSock = invokeAccept(serverSocket);
                     if (clientSock == INVALID_SOCKET) {
                         if (!running) {
                             break;
@@ -866,7 +966,7 @@ public final class BluetoothBridgeService {
                             while (off < read) {
                                 int chunk = read - off;
                                 MemorySegment.copy(buf, off, nativeBuf, ValueLayout.JAVA_BYTE, 0, chunk);
-                                int sent = (int) sendFn.invokeExact(btClientSock, nativeBuf, chunk, 0);
+                                int sent = invokeSend(btClientSock, nativeBuf, chunk, 0);
                                 if (sent <= 0) {
                                     return;
                                 }
@@ -885,7 +985,7 @@ public final class BluetoothBridgeService {
                     MemorySegment nativeBuf = ioArena.allocate(8192);
                     byte[] javaBuf = new byte[8192];
                     while (running) {
-                        int n = (int) recvFn.invokeExact(btClientSock, nativeBuf, javaBuf.length, 0);
+                        int n = invokeRecv(btClientSock, nativeBuf, javaBuf.length, 0);
                         if (n <= 0) {
                             break;
                         }
@@ -914,6 +1014,15 @@ public final class BluetoothBridgeService {
             if (sock != INVALID_SOCKET) {
                 closeNativeSocketQuietly(sock);
             }
+            Thread t = acceptThread;
+            acceptThread = null;
+            if (t != null && t != Thread.currentThread()) {
+                try {
+                    t.join(450L);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             if (arena != null) {
                 try {
                     arena.close();
@@ -923,10 +1032,85 @@ public final class BluetoothBridgeService {
             }
         }
 
+        private int lastWsaError() {
+            if (wsaGetLastErrorFn == null) {
+                return 0;
+            }
+            try {
+                return (int) wsaGetLastErrorFn.invokeExact();
+            } catch (Throwable ignored) {
+                return 0;
+            }
+        }
+
+        private static String describeWsaError(String prefix, int wsaErr) {
+            String detail = switch (wsaErr) {
+                case 10047 -> "Bluetooth adaptörü bulunamadı";
+                case 10050, 10051 -> "Bluetooth kapalı (Windows ayarlarından açın)";
+                case 10048 -> "Bluetooth RFCOMM kanalı kullanımda";
+                case 10013 -> "Bluetooth erişimi engellendi";
+                default -> "WinSock hata kodu: " + wsaErr;
+            };
+            return prefix + " (" + detail + ").";
+        }
+
+        private long invokeSocket(int af, int type, int proto) throws Throwable {
+            if (IS_64_BIT) {
+                return (long) socketFn.invokeExact(af, type, proto);
+            }
+            return Integer.toUnsignedLong((int) socketFn.invokeExact(af, type, proto));
+        }
+
+        private int invokeBind(long sock, MemorySegment addr, int len) throws Throwable {
+            if (IS_64_BIT) {
+                return (int) bindFn.invokeExact(sock, addr, len);
+            }
+            return (int) bindFn.invokeExact((int) sock, addr, len);
+        }
+
+        private int invokeGetsockname(long sock, MemorySegment addr, MemorySegment addrLen) throws Throwable {
+            if (IS_64_BIT) {
+                return (int) getsocknameFn.invokeExact(sock, addr, addrLen);
+            }
+            return (int) getsocknameFn.invokeExact((int) sock, addr, addrLen);
+        }
+
+        private int invokeListen(long sock, int backlog) throws Throwable {
+            if (IS_64_BIT) {
+                return (int) listenFn.invokeExact(sock, backlog);
+            }
+            return (int) listenFn.invokeExact((int) sock, backlog);
+        }
+
+        private long invokeAccept(long sock) throws Throwable {
+            if (IS_64_BIT) {
+                return (long) acceptFn.invokeExact(sock, MemorySegment.NULL, MemorySegment.NULL);
+            }
+            return Integer.toUnsignedLong((int) acceptFn.invokeExact((int) sock, MemorySegment.NULL, MemorySegment.NULL));
+        }
+
+        private int invokeRecv(long sock, MemorySegment buf, int len, int flags) throws Throwable {
+            if (IS_64_BIT) {
+                return (int) recvFn.invokeExact(sock, buf, len, flags);
+            }
+            return (int) recvFn.invokeExact((int) sock, buf, len, flags);
+        }
+
+        private int invokeSend(long sock, MemorySegment buf, int len, int flags) throws Throwable {
+            if (IS_64_BIT) {
+                return (int) sendFn.invokeExact(sock, buf, len, flags);
+            }
+            return (int) sendFn.invokeExact((int) sock, buf, len, flags);
+        }
+
         private void closeNativeSocketQuietly(long sock) {
             if (closesocketFn != null && sock != INVALID_SOCKET) {
                 try {
-                    int ignored = (int) closesocketFn.invokeExact(sock);
+                    if (IS_64_BIT) {
+                        int ignored = (int) closesocketFn.invokeExact(sock);
+                    } else {
+                        int ignored = (int) closesocketFn.invokeExact((int) sock);
+                    }
                 } catch (Throwable ignored) {
                 }
             }

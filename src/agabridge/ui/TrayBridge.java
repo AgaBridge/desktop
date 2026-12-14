@@ -15,7 +15,9 @@ import java.awt.Image;
 import java.awt.Insets;
 import java.awt.Menu;
 import java.awt.MenuItem;
+import java.awt.MouseInfo;
 import java.awt.Point;
+import java.awt.PointerInfo;
 import java.awt.PopupMenu;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
@@ -268,6 +270,9 @@ public final class TrayBridge {
             return true;
         }
         active = tryStartAwtTray();
+        if (active) {
+            Runtime.getRuntime().addShutdownHook(new Thread(this::disposeQuietly, "agabridge-tray-shutdown"));
+        }
         return active;
     }
 
@@ -543,7 +548,7 @@ public final class TrayBridge {
                 @Override
                 public void mouseReleased(MouseEvent e) {
                     if (useDarkSwingMenu && (e.isPopupTrigger() || e.getButton() == MouseEvent.BUTTON3)) {
-                        Point screenPt = e.getLocationOnScreen();
+                        Point screenPt = resolveLogicalPointerLocation(e);
                         SwingUtilities.invokeLater(() -> showDarkPopup(screenPt));
                     }
                 }
@@ -555,6 +560,17 @@ public final class TrayBridge {
             awtClipboardMenu = null;
             return false;
         }
+    }
+
+    private static Point resolveLogicalPointerLocation(MouseEvent e) {
+        try {
+            PointerInfo info = MouseInfo.getPointerInfo();
+            if (info != null && info.getLocation() != null) {
+                return info.getLocation();
+            }
+        } catch (Throwable ignored) {
+        }
+        return e.getLocationOnScreen();
     }
 
     private void showDarkPopup(Point anchor) {
@@ -581,6 +597,7 @@ public final class TrayBridge {
         private static final int MAX_QUICK_CLIPBOARD = 5;
         private final JPanel card;
         private final Image miniLogo = AppLogo.createTrayIconImage(32, 32);
+        private long lastShownAtMs = 0L;
 
         DarkTrayPopup() {
             super((java.awt.Frame) null);
@@ -606,7 +623,9 @@ public final class TrayBridge {
             addWindowFocusListener(new WindowAdapter() {
                 @Override
                 public void windowLostFocus(WindowEvent e) {
-                    setVisible(false);
+                    if (System.currentTimeMillis() - lastShownAtMs > 180L) {
+                        setVisible(false);
+                    }
                 }
             });
         }
@@ -621,8 +640,10 @@ public final class TrayBridge {
 
             Point placed = computePopupLocation(anchor, width, height);
             setLocation(placed);
+            lastShownAtMs = System.currentTimeMillis();
             setVisible(true);
             WindowsWindowHelper.applyDarkPopupChrome(this);
+            WindowsWindowHelper.bringToForeground(this);
             toFront();
             requestFocus();
         }
@@ -792,9 +813,9 @@ public final class TrayBridge {
                     : new Insets(0, 0, 48, 0);
 
             int minX = bounds.x + insets.left + 8;
-            int maxX = bounds.x + bounds.width - insets.right - width - 8;
+            int maxX = Math.max(minX, bounds.x + bounds.width - insets.right - width - 8);
             int minY = bounds.y + insets.top + 8;
-            int maxY = bounds.y + bounds.height - insets.bottom - height - 8;
+            int maxY = Math.max(minY, bounds.y + bounds.height - insets.bottom - height - 8);
 
             int x = anchor.x - width + 18;
             int y = anchor.y - height - 10;

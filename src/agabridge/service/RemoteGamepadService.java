@@ -469,13 +469,22 @@ public class RemoteGamepadService {
         return true;
     }
 
+    private static List<String> vJoyLibraryCandidates() {
+        String archDir = ValueLayout.ADDRESS.byteSize() == 8 ? "x64" : "x86";
+        java.util.ArrayList<String> list = new java.util.ArrayList<>();
+        list.add("vJoyInterface.dll");
+        list.add("libs\\vJoyInterface.dll");
+        String pf = System.getenv("ProgramFiles");
+        if (pf != null && !pf.isBlank()) {
+            list.add(pf + "\\vJoy\\" + archDir + "\\vJoyInterface.dll");
+        }
+        list.add("C:\\Program Files\\vJoy\\" + archDir + "\\vJoyInterface.dll");
+        list.add("C:\\Program Files (x86)\\vJoy\\" + archDir + "\\vJoyInterface.dll");
+        return list;
+    }
+
     private static boolean isVJoyInstalled() {
-        return findWindowsLibrary(List.of(
-                "vJoyInterface.dll",
-                "libs\\vJoyInterface.dll",
-                "C:\\Program Files\\vJoy\\x64\\vJoyInterface.dll",
-                "C:\\Program Files (x86)\\vJoy\\x64\\vJoyInterface.dll"
-        )) != null;
+        return findWindowsLibrary(vJoyLibraryCandidates()) != null;
     }
 
     private static boolean isViGEmAvailable() {
@@ -840,12 +849,7 @@ public class RemoteGamepadService {
         @Override
         public void open() throws Exception {
             arena = Arena.ofShared();
-            SymbolLookup vjoy = loadLibrary(arena, List.of(
-                    "vJoyInterface.dll",
-                    "libs\\vJoyInterface.dll",
-                    "C:\\Program Files\\vJoy\\x64\\vJoyInterface.dll",
-                    "C:\\Program Files (x86)\\vJoy\\x64\\vJoyInterface.dll"
-            ));
+            SymbolLookup vjoy = loadLibrary(arena, vJoyLibraryCandidates());
             if (vjoy == null) {
                 close();
                 throw new IllegalStateException("vJoyInterface.dll bulunamadı");
@@ -1044,7 +1048,7 @@ public class RemoteGamepadService {
         }
 
         private static MemorySegment findDevicePath(Arena targetArena) throws Throwable {
-            SymbolLookup setupApi = SymbolLookup.libraryLookup("setupapi.dll", targetArena);
+            SymbolLookup setupApi = SymbolLookup.libraryLookup("setupapi.dll", Arena.global());
             Linker linker = Linker.nativeLinker();
 
             MethodHandle getClassDevs = linker.downcallHandle(
@@ -1121,7 +1125,7 @@ public class RemoteGamepadService {
                     throw new IllegalStateException("ViGEmBus sürücüsü bulunamadı");
                 }
 
-                SymbolLookup kernel32 = SymbolLookup.libraryLookup("kernel32.dll", arena);
+                SymbolLookup kernel32 = SymbolLookup.libraryLookup("kernel32.dll", Arena.global());
                 Linker linker = Linker.nativeLinker();
                 Linker.Option captureLastError = Linker.Option.captureCallState("GetLastError");
                 MemoryLayout callStateLayout = Linker.Option.captureStateLayout();

@@ -44,6 +44,7 @@ public class SettingsView extends JPanel {
     private JTextField portField;
     private JTextField maxHistoryField;
     private JLabel serviceStatusLabel;
+    private JLabel firewallStatusLabel;
     private AppSettings lastApplied = AppSettings.defaults();
     private final List<ResponsiveRow> stackableRows = new ArrayList<>();
     private boolean stackedMode = false;
@@ -182,7 +183,86 @@ public class SettingsView extends JPanel {
         card.add(labeledRow("Yerel Ağ Portu", wrapInput(portField)));
         card.add(Box.createVerticalStrut(14));
         card.add(buildServiceRow());
+        if (ServiceInstaller.isWindows()) {
+            card.add(Box.createVerticalStrut(14));
+            card.add(buildWindowsFirewallRow());
+        }
         return card;
+    }
+
+    private JPanel buildWindowsFirewallRow() {
+        JPanel left = new JPanel();
+        left.setOpaque(false);
+        left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
+
+        WrapLabel title = new WrapLabel(
+                "Windows Güvenlik Duvarı İzni (Telefon Bağlantısı İçin)",
+                Theme.FONT_BODY,
+                Theme.TEXT_SECONDARY
+        );
+
+        firewallStatusLabel = new JLabel("Durum kontrol ediliyor...");
+        firewallStatusLabel.setFont(Theme.FONT_SMALL);
+        firewallStatusLabel.setForeground(Theme.TEXT_MUTED);
+        firewallStatusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        firewallStatusLabel.setMinimumSize(new Dimension(0, 0));
+        refreshWindowsFirewallStatusAsync();
+
+        left.add(title);
+        left.add(Box.createVerticalStrut(3));
+        left.add(firewallStatusLabel);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.setOpaque(false);
+
+        StyledButton allowBtn = new StyledButton("İzin Ver", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.ACCENT, 10, Theme.FONT_SMALL, Theme.BORDER);
+        allowBtn.setMinHeight(28);
+        allowBtn.setMargin(new Insets(5, 12, 5, 12));
+        allowBtn.setToolTipText("Yönetici izni ile TCP/UDP portlarına Windows Güvenlik Duvarı kuralı ekler");
+        allowBtn.addActionListener(e -> runWindowsFirewallAction());
+        actions.add(allowBtn);
+
+        ResponsiveRow row = new ResponsiveRow(left, actions);
+        stackableRows.add(row);
+        return row;
+    }
+
+    private void refreshWindowsFirewallStatusAsync() {
+        if (firewallStatusLabel == null || !ServiceInstaller.isWindows()) {
+            return;
+        }
+        Thread t = new Thread(() -> {
+            boolean allowed = ServiceInstaller.isWindowsFirewallConfigured();
+            SwingUtilities.invokeLater(() -> {
+                if (firewallStatusLabel != null) {
+                    firewallStatusLabel.setText(allowed
+                            ? "Durum: TCP/UDP port izni tanımlı"
+                            : "Durum: Kural bulunamadı (telefon bağlanamıyorsa izin verin)");
+                    firewallStatusLabel.setForeground(allowed ? Theme.SUCCESS : Theme.WARNING);
+                }
+            });
+        }, "agabridge-fw-check");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void runWindowsFirewallAction() {
+        if (firewallStatusLabel != null) {
+            firewallStatusLabel.setText("Güvenlik duvarı izni ekleniyor (UAC onaylayın)...");
+            firewallStatusLabel.setForeground(Theme.WARNING);
+        }
+        int port = SettingsStore.sanitizePort(portField.getText(), lastApplied.port());
+        Thread t = new Thread(() -> {
+            ServiceInstaller.Result result = ServiceInstaller.configureWindowsFirewall(port);
+            SwingUtilities.invokeLater(() -> {
+                refreshWindowsFirewallStatusAsync();
+                if (feedbackConsumer != null) {
+                    feedbackConsumer.accept(result.message());
+                }
+            });
+        }, "agabridge-fw-config");
+        t.setDaemon(true);
+        t.start();
     }
 
     private JPanel buildServiceRow() {
@@ -226,6 +306,22 @@ public class SettingsView extends JPanel {
 
     private void refreshServiceStatus() {
         if (serviceStatusLabel == null) {
+            return;
+        }
+        if (ServiceInstaller.isWindows()) {
+            serviceStatusLabel.setText("Durum kontrol ediliyor...");
+            serviceStatusLabel.setForeground(Theme.TEXT_MUTED);
+            Thread t = new Thread(() -> {
+                boolean installed = ServiceInstaller.isInstalled();
+                SwingUtilities.invokeLater(() -> {
+                    if (serviceStatusLabel != null) {
+                        serviceStatusLabel.setText(installed ? "Durum: Sisteme kurulu" : "Durum: Kurulu değil");
+                        serviceStatusLabel.setForeground(installed ? Theme.SUCCESS : Theme.TEXT_MUTED);
+                    }
+                });
+            }, "agabridge-autostart-check");
+            t.setDaemon(true);
+            t.start();
             return;
         }
         boolean installed = ServiceInstaller.isInstalled();

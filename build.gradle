@@ -29,11 +29,35 @@ sourceSets {
 
 application {
     mainClass = 'agabridge.Main'
-    applicationDefaultJvmArgs = [
+    def osName = System.getProperty('os.name', '').toLowerCase(Locale.ROOT)
+    def jvmArgsList = [
+            '-Dfile.encoding=UTF-8',
             '--enable-native-access=ALL-UNNAMED',
-            '--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED',
             '--add-opens=java.desktop/sun.awt=ALL-UNNAMED'
     ]
+    if (osName.contains('win')) {
+        jvmArgsList.add('--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED')
+    } else if (osName.contains('linux')) {
+        jvmArgsList.add('--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED')
+    }
+    applicationDefaultJvmArgs = jvmArgsList
+}
+
+tasks.named('startScripts') {
+    doLast {
+        // Hangi isletim sisteminde derlenirse derlensin Linux betigi sun.awt.X11, Windows betigi sun.awt.windows acsin.
+        def unixContent = unixScript.getText('UTF-8').replaceFirst(
+                /(?m)^DEFAULT_JVM_OPTS=.*$/,
+                "DEFAULT_JVM_OPTS='\"-Dfile.encoding=UTF-8\" \"--enable-native-access=ALL-UNNAMED\" \"--add-opens=java.desktop/sun.awt=ALL-UNNAMED\" \"--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED\"'"
+        )
+        unixScript.setText(unixContent, 'UTF-8')
+
+        def winContent = windowsScript.getText('UTF-8').replaceFirst(
+                /(?m)^set DEFAULT_JVM_OPTS=.*$/,
+                'set DEFAULT_JVM_OPTS="-Dfile.encoding=UTF-8" "--enable-native-access=ALL-UNNAMED" "--add-opens=java.desktop/sun.awt=ALL-UNNAMED" "--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED"'
+        )
+        windowsScript.setText(winContent, 'UTF-8')
+    }
 }
 
 distributions {

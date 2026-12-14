@@ -22,6 +22,9 @@ cp -a "$PROJECT_DIR/build/install/AgaBridge/." "$STAGE_DIR/"
 mkdir -p "$STAGE_DIR/scripts"
 cp -a "$PROJECT_DIR/scripts/install-service.bat" "$STAGE_DIR/scripts/"
 cp -a "$PROJECT_DIR/scripts/uninstall-service.bat" "$STAGE_DIR/scripts/"
+if [[ -f "$PROJECT_DIR/scripts/win_media_helper.ps1" ]]; then
+    cp -a "$PROJECT_DIR/scripts/win_media_helper.ps1" "$STAGE_DIR/scripts/"
+fi
 
 ICON_PNG="$WORK_DIR/agabridge.png"
 ICON_ICO="$STAGE_DIR/agabridge.ico"
@@ -45,8 +48,8 @@ public class IconToIco {
         header.putShort((short) 0);      // reserved
         header.putShort((short) 1);      // type: ICO
         header.putShort((short) 1);      // count: 1
-        header.put((byte) 128);          // width
-        header.put((byte) 128);          // height
+        header.put((byte) 0);            // width (0 = 256px)
+        header.put((byte) 0);            // height (0 = 256px)
         header.put((byte) 0);            // color palette
         header.put((byte) 0);            // reserved
         header.putShort((short) 1);      // color planes
@@ -70,7 +73,81 @@ Set fso = CreateObject("Scripting.FileSystemObject")
 Set shell = CreateObject("WScript.Shell")
 baseDir = fso.GetParentFolderName(WScript.ScriptFullName)
 shell.CurrentDirectory = baseDir
-shell.Run "cmd /c """ & baseDir & "\bin\AgaBridge.bat""", 0, False
+
+Dim javawPath
+javawPath = ""
+
+Function FindJavaInDir(dirPath)
+    Dim candidate
+    candidate = fso.BuildPath(dirPath, "bin\javaw.exe")
+    If fso.FileExists(candidate) Then
+        FindJavaInDir = candidate
+    Else
+        FindJavaInDir = ""
+    End If
+End Function
+
+If fso.FileExists(baseDir & "\runtime\bin\javaw.exe") Then
+    javawPath = baseDir & "\runtime\bin\javaw.exe"
+End If
+
+If javawPath = "" Then
+    Dim javaHome
+    javaHome = shell.ExpandEnvironmentStrings("%JAVA_HOME%")
+    If javaHome <> "" And javaHome <> "%JAVA_HOME%" Then
+        javawPath = FindJavaInDir(javaHome)
+    End If
+End If
+
+If javawPath = "" Then
+    Dim roots, root, folder, subFolder
+    roots = Array("C:\Program Files\Eclipse Adoptium", "C:\Program Files\Java", "C:\Program Files\Microsoft", "C:\Program Files\Zulu", "C:\Program Files\Amazon Corretto")
+    For Each root In roots
+        If fso.FolderExists(root) Then
+            Set folder = fso.GetFolder(root)
+            For Each subFolder In folder.SubFolders
+                If InStr(1, subFolder.Name, "25", vbTextCompare) > 0 Then
+                    javawPath = FindJavaInDir(subFolder.Path)
+                    If javawPath <> "" Then Exit For
+                End If
+            Next
+        End If
+        If javawPath <> "" Then Exit For
+    Next
+End If
+
+If javawPath = "" Then
+    On Error Resume Next
+    Dim execObj, lineOut
+    Set execObj = shell.Exec("where javaw.exe")
+    If Err.Number = 0 Then
+        Do While Not execObj.StdOut.AtEndOfStream
+            lineOut = Trim(execObj.StdOut.ReadLine())
+            If lineOut <> "" And fso.FileExists(lineOut) Then
+                javawPath = lineOut
+                Exit Do
+            End If
+        Loop
+    End If
+    On Error GoTo 0
+End If
+
+If javawPath = "" Then
+    MsgBox "AgaBridge baslatilamadi: Sistemde Java 25 (JRE/JDK 25) bulunamadi." & vbCrLf & vbCrLf & _
+           "Lutfen Java 25 kurun (ornegin: winget install EclipseAdoptium.Temurin.25.JDK) veya gomulu Java iceren setup surumunu kullanin.", _
+           vbCritical, "AgaBridge"
+    WScript.Quit 1
+End If
+
+Dim extraArgs, i
+extraArgs = ""
+For i = 0 To WScript.Arguments.Count - 1
+    extraArgs = extraArgs & " """ & WScript.Arguments(i) & """"
+Next
+
+Dim cmd
+cmd = """" & javawPath & """ -Dfile.encoding=UTF-8 --enable-native-access=ALL-UNNAMED --add-opens=java.desktop/sun.awt=ALL-UNNAMED --add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED -cp """ & baseDir & "\lib\*"" agabridge.Main" & extraArgs
+shell.Run cmd, 0, False
 VBS
 
 OUT_EXE="$PROJECT_DIR/build/distributions/AgaBridge-Setup-0.1.0.exe"

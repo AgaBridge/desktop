@@ -70,9 +70,11 @@ public final class DesktopNotificationService {
             if (tryLinuxNotifySend(safeTitle, safeBody, highPriority)) {
                 return;
             }
-            if (trayBridge != null) {
+            if (trayBridge != null && trayBridge.isActive()) {
                 trayBridge.showNotification(safeTitle, safeBody);
+                return;
             }
+            tryWindowsToastFallback(safeTitle, safeBody);
         }, "agabridge-notify");
         worker.setDaemon(true);
         worker.start();
@@ -109,6 +111,54 @@ public final class DesktopNotificationService {
         } catch (Exception ex) {
             return false;
         }
+    }
+
+    private static boolean tryWindowsToastFallback(String title, String body) {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (!os.contains("win")) {
+            return false;
+        }
+        try {
+            String escTitle = escapePowerShellSingle(escapeXml(title));
+            String escBody = escapePowerShellSingle(escapeXml(body));
+            String ps = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; "
+                    + "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; "
+                    + "$xml = New-Object Windows.Data.Xml.Dom.XmlDocument; "
+                    + "$xml.LoadXml('<toast><visual><binding template=\"ToastText02\"><text id=\"1\">" + escTitle
+                    + "</text><text id=\"2\">" + escBody + "</text></binding></visual></toast>'); "
+                    + "$toast = [Windows.UI.Notifications.ToastNotification]::new($xml); "
+                    + "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('AgaBridge').Show($toast)";
+            Process proc = new ProcessBuilder(
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-WindowStyle", "Hidden",
+                    "-ExecutionPolicy", "Bypass",
+                    "-Command", ps
+            ).redirectErrorStream(true).start();
+            boolean finished = proc.waitFor(6, java.util.concurrent.TimeUnit.SECONDS);
+            if (!finished) {
+                proc.destroyForcibly();
+                return false;
+            }
+            return proc.exitValue() == 0;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static String escapeXml(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&apos;");
+    }
+
+    private static String escapePowerShellSingle(String s) {
+        return s == null ? "" : s.replace("'", "''");
     }
 
     private static Path ensureIconPath() {

@@ -1123,7 +1123,9 @@ public class RemoteMouseService {
     private static final class WindowsSendInputDriver implements InputDriver {
         private static final int INPUT_MOUSE = 0;
         private static final int INPUT_KEYBOARD = 1;
-        private static final int INPUT_SIZE_X64 = 40;
+        private static final boolean IS_64_BIT = ValueLayout.ADDRESS.byteSize() == 8;
+        private static final int INPUT_SIZE = IS_64_BIT ? 40 : 28;
+        private static final int UNION_OFFSET = IS_64_BIT ? 8 : 4;
 
         private static final int MOUSEEVENTF_MOVE = 0x0001;
         private static final int MOUSEEVENTF_LEFTDOWN = 0x0002;
@@ -1136,11 +1138,13 @@ public class RemoteMouseService {
         private static final int MOUSEEVENTF_HWHEEL = 0x1000;
         private static final int WHEEL_DELTA = 120;
 
+        private static final int KEYEVENTF_EXTENDEDKEY = 0x0001;
         private static final int KEYEVENTF_KEYUP = 0x0002;
         private static final int KEYEVENTF_UNICODE = 0x0004;
+        private static final int MAPVK_VK_TO_VSC = 0;
 
         private MethodHandle sendInputFn;
-        private Arena arena;
+        private MethodHandle mapVirtualKeyFn;
 
         @Override
         public void open() throws Exception {
@@ -1148,12 +1152,15 @@ public class RemoteMouseService {
                 throw new IllegalStateException("Yalnızca Windows'ta çalışır.");
             }
             try {
-                arena = Arena.ofShared();
                 Linker linker = Linker.nativeLinker();
-                SymbolLookup user32 = SymbolLookup.libraryLookup("user32", arena);
+                SymbolLookup user32 = SymbolLookup.libraryLookup("user32.dll", Arena.global());
                 sendInputFn = linker.downcallHandle(
                         user32.find("SendInput").orElseThrow(),
                         FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT)
+                );
+                mapVirtualKeyFn = linker.downcallHandle(
+                        user32.find("MapVirtualKeyW").orElseThrow(),
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)
                 );
             } catch (Throwable t) {
                 close();
@@ -1209,6 +1216,9 @@ public class RemoteMouseService {
             }
             for (int i = 0; i < text.length(); i++) {
                 char c = text.charAt(i);
+                if (c == '\r') {
+                    continue;
+                }
                 if (c == '\n') {
                     tapVirtualKey(0x0D);
                 } else if (c == '\t') {
@@ -1236,33 +1246,27 @@ public class RemoteMouseService {
             boolean ctrl = modifiers != null && modifiers.contains("CTRL");
             boolean alt = modifiers != null && modifiers.contains("ALT");
             boolean shift = modifiers != null && modifiers.contains("SHIFT");
-            if (ctrl) sendKeyInput(0x11, 0, 0);
-            if (alt) sendKeyInput(0x12, 0, 0);
-            if (shift) sendKeyInput(0x10, 0, 0);
+            if (ctrl) sendVirtualKey(0x11, true);
+            if (alt) sendVirtualKey(0x12, true);
+            if (shift) sendVirtualKey(0x10, true);
             tapVirtualKey(vk);
-            if (shift) sendKeyInput(0x10, 0, KEYEVENTF_KEYUP);
-            if (alt) sendKeyInput(0x12, 0, KEYEVENTF_KEYUP);
-            if (ctrl) sendKeyInput(0x11, 0, KEYEVENTF_KEYUP);
+            if (shift) sendVirtualKey(0x10, false);
+            if (alt) sendVirtualKey(0x12, false);
+            if (ctrl) sendVirtualKey(0x11, false);
         }
 
         @Override
         public void setKeyHold(String keyName, boolean down) {
             int vk = mapWinVirtualKey(keyName);
             if (vk > 0) {
-                sendKeyInput(vk, 0, down ? 0 : KEYEVENTF_KEYUP);
+                sendVirtualKey(vk, down);
             }
         }
 
         @Override
         public void close() {
             sendInputFn = null;
-            if (arena != null) {
-                try {
-                    arena.close();
-                } catch (Exception ignored) {
-                }
-                arena = null;
-            }
+            mapVirtualKeyFn = null;
         }
 
         @Override
@@ -1271,8 +1275,35 @@ public class RemoteMouseService {
         }
 
         private void tapVirtualKey(int vk) {
-            sendKeyInput(vk, 0, 0);
-            sendKeyInput(vk, 0, KEYEVENTF_KEYUP);
+            sendVirtualKey(vk, true);
+            sendVirtualKey(vk, false);
+        }
+
+        private void sendVirtualKey(int vk, boolean down) {
+            int scan = resolveScanCode(vk);
+            int flags = isExtendedVirtualKey(vk) ? KEYEVENTF_EXTENDEDKEY : 0;
+            if (!down) {
+                flags |= KEYEVENTF_KEYUP;
+            }
+            sendKeyInput(vk, scan, flags);
+        }
+
+        private int resolveScanCode(int vk) {
+            if (mapVirtualKeyFn == null || vk <= 0) {
+                return 0;
+            }
+            try {
+                return (int) mapVirtualKeyFn.invokeExact(vk, MAPVK_VK_TO_VSC) & 0xFF;
+            } catch (Throwable ignored) {
+                return 0;
+            }
+        }
+
+        private static boolean isExtendedVirtualKey(int vk) {
+            return switch (vk) {
+                case 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E -> true;
+                default -> false;
+            };
         }
 
         private void sendUnicodeChar(char ch) {
@@ -1285,14 +1316,14 @@ public class RemoteMouseService {
                 return;
             }
             try (Arena call = Arena.ofConfined()) {
-                MemorySegment input = call.allocate(INPUT_SIZE_X64, 8);
+                MemorySegment input = call.allocate(INPUT_SIZE, 8);
                 input.fill((byte) 0);
                 input.set(ValueLayout.JAVA_INT, 0, INPUT_MOUSE);
-                input.set(ValueLayout.JAVA_INT, 8, dx);
-                input.set(ValueLayout.JAVA_INT, 12, dy);
-                input.set(ValueLayout.JAVA_INT, 16, mouseData);
-                input.set(ValueLayout.JAVA_INT, 20, flags);
-                int ignored = (int) sendInputFn.invokeExact(1, input, INPUT_SIZE_X64);
+                input.set(ValueLayout.JAVA_INT, UNION_OFFSET, dx);
+                input.set(ValueLayout.JAVA_INT, UNION_OFFSET + 4, dy);
+                input.set(ValueLayout.JAVA_INT, UNION_OFFSET + 8, mouseData);
+                input.set(ValueLayout.JAVA_INT, UNION_OFFSET + 12, flags);
+                int ignored = (int) sendInputFn.invokeExact(1, input, INPUT_SIZE);
             } catch (Throwable ignored) {
             }
         }
@@ -1302,13 +1333,13 @@ public class RemoteMouseService {
                 return;
             }
             try (Arena call = Arena.ofConfined()) {
-                MemorySegment input = call.allocate(INPUT_SIZE_X64, 8);
+                MemorySegment input = call.allocate(INPUT_SIZE, 8);
                 input.fill((byte) 0);
                 input.set(ValueLayout.JAVA_INT, 0, INPUT_KEYBOARD);
-                input.set(ValueLayout.JAVA_SHORT, 8, (short) vk);
-                input.set(ValueLayout.JAVA_SHORT, 10, (short) scan);
-                input.set(ValueLayout.JAVA_INT, 12, flags);
-                int ignored = (int) sendInputFn.invokeExact(1, input, INPUT_SIZE_X64);
+                input.set(ValueLayout.JAVA_SHORT, UNION_OFFSET, (short) vk);
+                input.set(ValueLayout.JAVA_SHORT, UNION_OFFSET + 2, (short) scan);
+                input.set(ValueLayout.JAVA_INT, UNION_OFFSET + 4, flags);
+                int ignored = (int) sendInputFn.invokeExact(1, input, INPUT_SIZE);
             } catch (Throwable ignored) {
             }
         }

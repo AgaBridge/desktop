@@ -11,6 +11,13 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.ProcessBuilder.Redirect;
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.SymbolLookup;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
@@ -27,7 +35,8 @@ import java.util.function.Consumer;
 
 /**
  * Sistem panosunu okuma/yazma, kalici gecmis yonetimi ve arka plan pano takibi servisi.
- * Wayland ortaminda pencere odagi olmadan okuyabilmek icin once wl-paste/wl-copy kullanir.
+ * Linux Wayland ortaminda wl-paste/wl-copy, Windows ortaminda kilitsiz sira takibiyle dogrudan Win32
+ * (user32/kernel32) API, diger ortamlarda ise yeniden denemeli AWT pano erisimi kullanir.
  */
 public class ClipboardService {
     private static final int MAX_CLIPBOARD_BYTES = 256 * 1024;
@@ -40,10 +49,12 @@ public class ClipboardService {
     private final String wlPastePath;
     private final String wlCopyPath;
     private final boolean waylandSession;
+    private final WindowsClipboardBackend windowsClipboard;
 
     private int maxHistoryItems = 100;
     private volatile String lastObservedSystemText = null;
     private volatile String lastSelfWrittenText = null;
+    private volatile int lastWinSequenceNumber = -1;
     private ScheduledExecutorService monitorExecutor;
 
     public ClipboardService() {
@@ -52,9 +63,11 @@ public class ClipboardService {
 
     public ClipboardService(ClipboardHistoryStore historyStore) {
         this.historyStore = historyStore;
-        this.waylandSession = System.getenv("WAYLAND_DISPLAY") != null && !System.getenv("WAYLAND_DISPLAY").isBlank();
-        this.wlPastePath = findExecutable("/usr/bin/wl-paste", "/bin/wl-paste");
-        this.wlCopyPath = findExecutable("/usr/bin/wl-copy", "/bin/wl-copy");
+        boolean win = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        this.waylandSession = !win && System.getenv("WAYLAND_DISPLAY") != null && !System.getenv("WAYLAND_DISPLAY").isBlank();
+        this.wlPastePath = win ? null : findExecutable("/usr/bin/wl-paste", "/bin/wl-paste");
+        this.wlCopyPath = win ? null : findExecutable("/usr/bin/wl-copy", "/bin/wl-copy");
+        this.windowsClipboard = win ? WindowsClipboardBackend.tryCreate() : null;
 
         history.addAll(historyStore.load());
         history.sort(Comparator.comparingLong(ClipboardItem::epochMs).reversed());
@@ -143,6 +156,12 @@ public class ClipboardService {
     }
 
     public Optional<String> readSystemText() {
+        if (windowsClipboard != null) {
+            Optional<String> winResult = windowsClipboard.readText();
+            if (winResult.isPresent()) {
+                return winResult;
+            }
+        }
         if (waylandSession && wlPastePath != null) {
             Optional<String> wlResult = readWaylandText();
             if (wlResult.isPresent()) {
@@ -153,19 +172,36 @@ public class ClipboardService {
     }
 
     public void writeSystemText(String text) {
+        if (text == null) {
+            return;
+        }
         lastSelfWrittenText = text;
         lastObservedSystemText = text;
+        if (windowsClipboard != null && windowsClipboard.writeText(text)) {
+            int seq = windowsClipboard.getSequenceNumber();
+            if (seq != 0) {
+                lastWinSequenceNumber = seq;
+            }
+            return;
+        }
         if (waylandSession && wlCopyPath != null && writeWaylandText(text)) {
             return;
         }
-        if (!GraphicsEnvironment.isHeadless()) {
-            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
+        writeAwtClipboardText(text);
+        if (windowsClipboard != null) {
+            int seq = windowsClipboard.getSequenceNumber();
+            if (seq != 0) {
+                lastWinSequenceNumber = seq;
+            }
         }
     }
 
     public synchronized void setAutoMonitoring(boolean enabled) {
         if (enabled && monitorExecutor == null) {
             try {
+                if (windowsClipboard != null) {
+                    lastWinSequenceNumber = windowsClipboard.getSequenceNumber();
+                }
                 lastObservedSystemText = readSystemText().orElse(null);
             } catch (Exception ignored) {
                 lastObservedSystemText = null;
@@ -196,6 +232,13 @@ public class ClipboardService {
 
     private void pollSystemClipboard() {
         try {
+            if (windowsClipboard != null) {
+                int seq = windowsClipboard.getSequenceNumber();
+                if (seq != 0 && seq == lastWinSequenceNumber) {
+                    return;
+                }
+                lastWinSequenceNumber = seq;
+            }
             Optional<String> current = readSystemText();
             if (current.isEmpty()) {
                 return;
@@ -222,17 +265,40 @@ public class ClipboardService {
         if (GraphicsEnvironment.isHeadless()) {
             return Optional.empty();
         }
-        try {
-            Transferable transferable = Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null);
-            if (transferable != null && transferable.isDataFlavorSupported(DataFlavor.stringFlavor)) {
-                Object data = transferable.getTransferData(DataFlavor.stringFlavor);
-                if (data instanceof String text) {
-                    return Optional.of(text);
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                Transferable transferable = Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null);
+                if (transferable != null && transferable.isDataFlavorSupported(DataFlavor.stringFlavor)) {
+                    Object data = transferable.getTransferData(DataFlavor.stringFlavor);
+                    if (data instanceof String text) {
+                        return Optional.of(text);
+                    }
                 }
+                return Optional.empty();
+            } catch (IllegalStateException busy) {
+                sleepQuietly(35L);
+            } catch (Exception ignored) {
+                return Optional.empty();
             }
-        } catch (Exception ignored) {
         }
         return Optional.empty();
+    }
+
+    private void writeAwtClipboardText(String text) {
+        if (GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        StringSelection selection = new StringSelection(text);
+        for (int attempt = 0; attempt < 4; attempt++) {
+            try {
+                Toolkit.getDefaultToolkit().getSystemClipboard().setContents(selection, null);
+                return;
+            } catch (IllegalStateException busy) {
+                sleepQuietly(40L);
+            } catch (Exception ignored) {
+                return;
+            }
+        }
     }
 
     private Optional<String> readWaylandText() {
@@ -326,6 +392,14 @@ public class ClipboardService {
         return null;
     }
 
+    private static void sleepQuietly(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private boolean trimHistory() {
         boolean removed = false;
         while (history.size() > maxHistoryItems) {
@@ -338,6 +412,225 @@ public class ClipboardService {
     private void notifyHistoryChanged() {
         for (Runnable listener : historyListeners) {
             listener.run();
+        }
+    }
+
+    /**
+     * Windows uzerinde dogrudan user32.dll + kernel32.dll ile hem GUI hem headless (--service) modunda
+     * guvenilir pano okuma/yazma ve GetClipboardSequenceNumber ile sifir-kilit degisiklik takibi saglar.
+     */
+    private static final class WindowsClipboardBackend {
+        private static final int CF_UNICODETEXT = 13;
+        private static final int GMEM_MOVEABLE = 0x0002;
+        private static final boolean IS_64_BIT = ValueLayout.ADDRESS.byteSize() == 8;
+
+        private final MethodHandle getSeqFn;
+        private final MethodHandle isFormatAvailFn;
+        private final MethodHandle openClipboardFn;
+        private final MethodHandle closeClipboardFn;
+        private final MethodHandle emptyClipboardFn;
+        private final MethodHandle getClipboardDataFn;
+        private final MethodHandle setClipboardDataFn;
+        private final MethodHandle globalAllocFn;
+        private final MethodHandle globalSizeFn;
+        private final MethodHandle globalLockFn;
+        private final MethodHandle globalUnlockFn;
+        private final MethodHandle globalFreeFn;
+
+        private WindowsClipboardBackend(
+                MethodHandle getSeqFn,
+                MethodHandle isFormatAvailFn,
+                MethodHandle openClipboardFn,
+                MethodHandle closeClipboardFn,
+                MethodHandle emptyClipboardFn,
+                MethodHandle getClipboardDataFn,
+                MethodHandle setClipboardDataFn,
+                MethodHandle globalAllocFn,
+                MethodHandle globalSizeFn,
+                MethodHandle globalLockFn,
+                MethodHandle globalUnlockFn,
+                MethodHandle globalFreeFn
+        ) {
+            this.getSeqFn = getSeqFn;
+            this.isFormatAvailFn = isFormatAvailFn;
+            this.openClipboardFn = openClipboardFn;
+            this.closeClipboardFn = closeClipboardFn;
+            this.emptyClipboardFn = emptyClipboardFn;
+            this.getClipboardDataFn = getClipboardDataFn;
+            this.setClipboardDataFn = setClipboardDataFn;
+            this.globalAllocFn = globalAllocFn;
+            this.globalSizeFn = globalSizeFn;
+            this.globalLockFn = globalLockFn;
+            this.globalUnlockFn = globalUnlockFn;
+            this.globalFreeFn = globalFreeFn;
+        }
+
+        static WindowsClipboardBackend tryCreate() {
+            try {
+                Linker linker = Linker.nativeLinker();
+                SymbolLookup user32 = SymbolLookup.libraryLookup("user32.dll", Arena.global());
+                SymbolLookup kernel32 = SymbolLookup.libraryLookup("kernel32.dll", Arena.global());
+                ValueLayout sizeT = IS_64_BIT ? ValueLayout.JAVA_LONG : ValueLayout.JAVA_INT;
+
+                return new WindowsClipboardBackend(
+                        linker.downcallHandle(user32.find("GetClipboardSequenceNumber").orElseThrow(),
+                                FunctionDescriptor.of(ValueLayout.JAVA_INT)),
+                        linker.downcallHandle(user32.find("IsClipboardFormatAvailable").orElseThrow(),
+                                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT)),
+                        linker.downcallHandle(user32.find("OpenClipboard").orElseThrow(),
+                                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS)),
+                        linker.downcallHandle(user32.find("CloseClipboard").orElseThrow(),
+                                FunctionDescriptor.of(ValueLayout.JAVA_INT)),
+                        linker.downcallHandle(user32.find("EmptyClipboard").orElseThrow(),
+                                FunctionDescriptor.of(ValueLayout.JAVA_INT)),
+                        linker.downcallHandle(user32.find("GetClipboardData").orElseThrow(),
+                                FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.JAVA_INT)),
+                        linker.downcallHandle(user32.find("SetClipboardData").orElseThrow(),
+                                FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS)),
+                        linker.downcallHandle(kernel32.find("GlobalAlloc").orElseThrow(),
+                                FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.JAVA_INT, sizeT)),
+                        linker.downcallHandle(kernel32.find("GlobalSize").orElseThrow(),
+                                FunctionDescriptor.of(sizeT, ValueLayout.ADDRESS)),
+                        linker.downcallHandle(kernel32.find("GlobalLock").orElseThrow(),
+                                FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)),
+                        linker.downcallHandle(kernel32.find("GlobalUnlock").orElseThrow(),
+                                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS)),
+                        linker.downcallHandle(kernel32.find("GlobalFree").orElseThrow(),
+                                FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS))
+                );
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        int getSequenceNumber() {
+            try {
+                return (int) getSeqFn.invokeExact();
+            } catch (Throwable ignored) {
+                return 0;
+            }
+        }
+
+        synchronized Optional<String> readText() {
+            try {
+                if ((int) isFormatAvailFn.invokeExact(CF_UNICODETEXT) == 0) {
+                    return Optional.empty();
+                }
+                if (!openWithRetry(4, 30L)) {
+                    return Optional.empty();
+                }
+                try {
+                    MemorySegment hData = (MemorySegment) getClipboardDataFn.invokeExact(CF_UNICODETEXT);
+                    if (hData == null || hData.address() == 0L) {
+                        return Optional.empty();
+                    }
+                    long rawSize = invokeGlobalSize(hData);
+                    if (rawSize <= 0 || rawSize > (long) MAX_CLIPBOARD_BYTES * 2L) {
+                        return Optional.empty();
+                    }
+                    MemorySegment ptr = (MemorySegment) globalLockFn.invokeExact(hData);
+                    if (ptr == null || ptr.address() == 0L) {
+                        return Optional.empty();
+                    }
+                    try {
+                        int maxBytes = (int) rawSize;
+                        MemorySegment view = ptr.reinterpret(maxBytes);
+                        int byteLen = 0;
+                        while (byteLen + 1 < maxBytes) {
+                            byte lo = view.get(ValueLayout.JAVA_BYTE, byteLen);
+                            byte hi = view.get(ValueLayout.JAVA_BYTE, byteLen + 1);
+                            if (lo == 0 && hi == 0) {
+                                break;
+                            }
+                            byteLen += 2;
+                        }
+                        if (byteLen == 0) {
+                            return Optional.empty();
+                        }
+                        byte[] bytes = new byte[byteLen];
+                        MemorySegment.copy(view, ValueLayout.JAVA_BYTE, 0, bytes, 0, byteLen);
+                        return Optional.of(new String(bytes, StandardCharsets.UTF_16LE));
+                    } finally {
+                        int ignoredUnlock = (int) globalUnlockFn.invokeExact(hData);
+                    }
+                } finally {
+                    int ignoredClose = (int) closeClipboardFn.invokeExact();
+                }
+            } catch (Throwable ignored) {
+                return Optional.empty();
+            }
+        }
+
+        synchronized boolean writeText(String text) {
+            if (text == null) {
+                return false;
+            }
+            byte[] utf16 = (text + "\0").getBytes(StandardCharsets.UTF_16LE);
+            MemorySegment hMem = MemorySegment.NULL;
+            boolean transferredToOs = false;
+            try {
+                hMem = invokeGlobalAlloc(GMEM_MOVEABLE, utf16.length);
+                if (hMem == null || hMem.address() == 0L) {
+                    return false;
+                }
+                MemorySegment ptr = (MemorySegment) globalLockFn.invokeExact(hMem);
+                if (ptr == null || ptr.address() == 0L) {
+                    return false;
+                }
+                try {
+                    MemorySegment.copy(utf16, 0, ptr.reinterpret(utf16.length), ValueLayout.JAVA_BYTE, 0, utf16.length);
+                } finally {
+                    int ignoredUnlock = (int) globalUnlockFn.invokeExact(hMem);
+                }
+
+                if (!openWithRetry(5, 35L)) {
+                    return false;
+                }
+                try {
+                    int ignoredEmpty = (int) emptyClipboardFn.invokeExact();
+                    MemorySegment res = (MemorySegment) setClipboardDataFn.invokeExact(CF_UNICODETEXT, hMem);
+                    if (res != null && res.address() != 0L) {
+                        transferredToOs = true;
+                        return true;
+                    }
+                    return false;
+                } finally {
+                    int ignoredClose = (int) closeClipboardFn.invokeExact();
+                }
+            } catch (Throwable ignored) {
+                return false;
+            } finally {
+                if (!transferredToOs && hMem != null && hMem.address() != 0L) {
+                    try {
+                        MemorySegment ignoredFree = (MemorySegment) globalFreeFn.invokeExact(hMem);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }
+
+        private boolean openWithRetry(int attempts, long delayMs) throws Throwable {
+            for (int i = 0; i < attempts; i++) {
+                if ((int) openClipboardFn.invokeExact(MemorySegment.NULL) != 0) {
+                    return true;
+                }
+                sleepQuietly(delayMs);
+            }
+            return false;
+        }
+
+        private MemorySegment invokeGlobalAlloc(int flags, long bytes) throws Throwable {
+            if (IS_64_BIT) {
+                return (MemorySegment) globalAllocFn.invokeExact(flags, bytes);
+            }
+            return (MemorySegment) globalAllocFn.invokeExact(flags, (int) bytes);
+        }
+
+        private long invokeGlobalSize(MemorySegment hMem) throws Throwable {
+            if (IS_64_BIT) {
+                return (long) globalSizeFn.invokeExact(hMem);
+            }
+            return Integer.toUnsignedLong((int) globalSizeFn.invokeExact(hMem));
         }
     }
 }

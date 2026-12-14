@@ -455,7 +455,8 @@ public class MainFrame extends JFrame {
                     dy = 0;
                 }
 
-                if (X11WindowMover.startSystemMoveResize(MainFrame.this, X11WindowMover.DIR_MOVE)) {
+                if (X11WindowMover.startSystemMoveResize(MainFrame.this, X11WindowMover.DIR_MOVE)
+                        || WindowsWindowHelper.startSystemMove(MainFrame.this)) {
                     systemMoveActive = true;
                     pressScreen = null;
                     startOrigin = null;
@@ -893,6 +894,8 @@ public class MainFrame extends JFrame {
                 setVisible(true);
             }
             setExtendedState(getExtendedState() & ~JFrame.ICONIFIED);
+            WindowsWindowHelper.applyMainWindowChrome(this, customMaximized);
+            WindowsWindowHelper.bringToForeground(this);
             toFront();
             requestFocus();
         });

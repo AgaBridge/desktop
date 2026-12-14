@@ -244,7 +244,8 @@ public final class WindowsGamepadDriverInstaller {
             throws IOException, InterruptedException {
         String escapedExe = installerPath.toAbsolutePath().toString().replace("'", "''");
         String escapedArgs = target.silentArgs().replace("'", "''");
-        String psScript = "$ErrorActionPreference = 'Stop'; "
+        String psScript = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+                + "$ErrorActionPreference = 'Stop'; "
                 + "try { "
                 + "$p = Start-Process -FilePath '" + escapedExe + "' "
                 + "-ArgumentList '" + escapedArgs + "' -Verb RunAs -PassThru -Wait; "
@@ -260,6 +261,7 @@ public final class WindowsGamepadDriverInstaller {
         Process process = new ProcessBuilder(
                 "powershell.exe",
                 "-NoProfile",
+                "-WindowStyle", "Hidden",
                 "-ExecutionPolicy", "Bypass",
                 "-Command", psScript
         ).redirectErrorStream(true).start();

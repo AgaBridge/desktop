@@ -23,8 +23,18 @@ jpackage ^
     --main-jar AgaBridge-0.1.0.jar ^
     --main-class agabridge.Main ^
     --dest "%PROJECT_DIR%\build\distributions" ^
+    --java-options "-Dfile.encoding=UTF-8" ^
     --java-options "--enable-native-access=ALL-UNNAMED" ^
-    --java-options "--add-opens=java.desktop/sun.awt=ALL-UNNAMED"
+    --java-options "--add-opens=java.desktop/sun.awt=ALL-UNNAMED" ^
+    --java-options "--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED"
+
+if not exist "%PROJECT_DIR%\build\distributions\AgaBridge\scripts" mkdir "%PROJECT_DIR%\build\distributions\AgaBridge\scripts"
+copy /y "%PROJECT_DIR%\scripts\install-service.bat" "%PROJECT_DIR%\build\distributions\AgaBridge\scripts\" >nul
+copy /y "%PROJECT_DIR%\scripts\uninstall-service.bat" "%PROJECT_DIR%\build\distributions\AgaBridge\scripts\" >nul
+if exist "%PROJECT_DIR%\scripts\win_media_helper.ps1" copy /y "%PROJECT_DIR%\scripts\win_media_helper.ps1" "%PROJECT_DIR%\build\distributions\AgaBridge\scripts\" >nul
+if exist "%PROJECT_DIR%\assets" (
+    xcopy /e /i /y "%PROJECT_DIR%\assets" "%PROJECT_DIR%\build\distributions\AgaBridge\assets\" >nul
+)
 
 echo Hazir Windows uygulama klasoru: %PROJECT_DIR%\build\distributions\AgaBridge
 echo Kurulum (.exe) uretmek icin WiX Toolset kurup --type exe ile calistirabilirsiniz.

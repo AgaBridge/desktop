@@ -657,10 +657,17 @@ public class FilesView extends JPanel {
             }
             if (os.contains("win")) {
                 if (openFolderOnly) {
-                    new ProcessBuilder("explorer.exe", "/select," + file.getAbsolutePath()).start();
-                } else {
-                    new ProcessBuilder("cmd.exe", "/c", "start", "", file.getAbsolutePath()).start();
+                    new ProcessBuilder("explorer.exe", "/select,\"" + file.getAbsolutePath() + "\"").start();
+                    return;
                 }
+                if (java.awt.Desktop.isDesktopSupported()) {
+                    try {
+                        java.awt.Desktop.getDesktop().open(file);
+                        return;
+                    } catch (Exception ignored) {
+                    }
+                }
+                new ProcessBuilder("explorer.exe", file.getAbsolutePath()).start();
                 return;
             }
             if (java.awt.Desktop.isDesktopSupported()) {
@@ -716,6 +723,12 @@ public class FilesView extends JPanel {
             } catch (Exception ignored) {
             }
         }
+        if (os.contains("win")) {
+            Path winDownloads = resolveWindowsDownloadsDir();
+            if (winDownloads != null) {
+                return winDownloads.resolve("AgaBridge");
+            }
+        }
         Path home = Path.of(System.getProperty("user.home"));
         Path downloads = home.resolve("Downloads");
         if (!Files.isDirectory(downloads)) {
@@ -725,6 +738,41 @@ public class FilesView extends JPanel {
             }
         }
         return downloads.resolve("AgaBridge");
+    }
+
+    private static Path resolveWindowsDownloadsDir() {
+        try {
+            Process p = new ProcessBuilder(
+                    "reg.exe", "query",
+                    "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
+                    "/v", "{374DE290-123F-4565-9164-39C4925E467B}"
+            ).redirectErrorStream(true).start();
+            try (java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.Charset.defaultCharset()))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    if (line.contains("{374DE290-123F-4565-9164-39C4925E467B}")) {
+                        String[] parts = line.trim().split("\\s{2,}");
+                        if (parts.length >= 3) {
+                            String raw = parts[parts.length - 1].trim();
+                            String userProfile = System.getenv("USERPROFILE");
+                            if (userProfile != null && !userProfile.isBlank()) {
+                                raw = raw.replace("%USERPROFILE%", userProfile).replace("%userprofile%", userProfile);
+                            }
+                            if (!raw.isBlank() && !raw.contains("%")) {
+                                Path path = Path.of(raw);
+                                if (path.isAbsolute()) {
+                                    return path;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 
     private static Path uniquePath(Path dir, String fileName) {

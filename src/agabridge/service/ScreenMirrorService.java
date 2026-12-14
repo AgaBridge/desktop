@@ -94,12 +94,31 @@ public final class ScreenMirrorService {
         if (win) {
             candidates.add("ffmpeg.exe");
             candidates.add("ffmpeg");
+            try {
+                Path codeSrc = Path.of(ScreenMirrorService.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+                Path baseDir = Files.isDirectory(codeSrc) ? codeSrc : codeSrc.getParent();
+                if (baseDir != null) {
+                    candidates.add(baseDir.resolve("ffmpeg.exe").toString());
+                    if (baseDir.getParent() != null) {
+                        candidates.add(baseDir.getParent().resolve("ffmpeg.exe").toString());
+                    }
+                }
+            } catch (Exception ignored) {
+            }
             String localAppData = System.getenv("LOCALAPPDATA");
             if (localAppData != null && !localAppData.isBlank()) {
                 candidates.add(localAppData + "\\Microsoft\\WinGet\\Links\\ffmpeg.exe");
             }
+            String programData = System.getenv("ProgramData");
+            if (programData != null && !programData.isBlank()) {
+                candidates.add(programData + "\\chocolatey\\bin\\ffmpeg.exe");
+            }
+            String userHome = System.getProperty("user.home", "");
+            if (!userHome.isBlank()) {
+                candidates.add(Path.of(userHome, "scoop", "shims", "ffmpeg.exe").toString());
+                candidates.add(Path.of(userHome, ".agabridge", "ffmpeg.exe").toString());
+            }
             candidates.add("C:\\ffmpeg\\bin\\ffmpeg.exe");
-            candidates.add(Path.of(System.getProperty("user.home"), ".agabridge", "ffmpeg.exe").toString());
         } else {
             candidates.add("ffmpeg");
             candidates.add("/usr/bin/ffmpeg");

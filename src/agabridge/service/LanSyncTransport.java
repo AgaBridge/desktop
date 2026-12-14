@@ -679,15 +679,64 @@ public class LanSyncTransport implements SyncTransport {
             if (data == null) {
                 return;
             }
-            try (DatagramSocket sender = new DatagramSocket()) {
-                sender.setBroadcast(true);
-                for (InetAddress broadcastAddr : collectBroadcastAddresses()) {
-                    try {
-                        sender.send(new DatagramPacket(data, data.length, broadcastAddr, discoveryPort));
-                    } catch (IOException ignored) {
+            InetAddress globalBroadcast = null;
+            try {
+                globalBroadcast = InetAddress.getByName("255.255.255.255");
+            } catch (IOException ignored) {
+            }
+
+            // Windows/Linux coklu ag adaptorlerinde (WSL, Hyper-V, VPN vb.) paketin gercek LAN/Wi-Fi
+            // arayuzunden cikmasi icin her fiziksel IPv4 arayuzunun kendi kaynak IP'si uzerinden gonder.
+            boolean sentViaInterface = false;
+            try {
+                Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+                while (interfaces != null && interfaces.hasMoreElements()) {
+                    NetworkInterface nif = interfaces.nextElement();
+                    if (!nif.isUp() || nif.isLoopback() || nif.isVirtual() || isLikelyVirtualAdapter(nif)) {
+                        continue;
+                    }
+                    for (InterfaceAddress ifAddr : nif.getInterfaceAddresses()) {
+                        InetAddress local = ifAddr.getAddress();
+                        if (!(local instanceof Inet4Address localIpv4) || localIpv4.isLoopbackAddress()) {
+                            continue;
+                        }
+                        byte[] perIfaceData = currentAnnouncementBytesForPeer(localIpv4);
+                        byte[] payloadBytes = perIfaceData != null ? perIfaceData : data;
+                        try (DatagramSocket ifaceSocket = new DatagramSocket(new InetSocketAddress(localIpv4, 0))) {
+                            ifaceSocket.setBroadcast(true);
+                            InetAddress subnetBcast = ifAddr.getBroadcast();
+                            if (subnetBcast != null) {
+                                try {
+                                    ifaceSocket.send(new DatagramPacket(payloadBytes, payloadBytes.length, subnetBcast, discoveryPort));
+                                    sentViaInterface = true;
+                                } catch (IOException ignored) {
+                                }
+                            }
+                            if (globalBroadcast != null) {
+                                try {
+                                    ifaceSocket.send(new DatagramPacket(payloadBytes, payloadBytes.length, globalBroadcast, discoveryPort));
+                                    sentViaInterface = true;
+                                } catch (IOException ignored) {
+                                }
+                            }
+                        } catch (IOException ignored) {
+                        }
                     }
                 }
-            } catch (IOException ignored) {
+            } catch (Exception ignored) {
+            }
+
+            if (!sentViaInterface) {
+                try (DatagramSocket sender = new DatagramSocket()) {
+                    sender.setBroadcast(true);
+                    for (InetAddress broadcastAddr : collectBroadcastAddresses()) {
+                        try {
+                            sender.send(new DatagramPacket(data, data.length, broadcastAddr, discoveryPort));
+                        } catch (IOException ignored) {
+                        }
+                    }
+                } catch (IOException ignored) {
+                }
             }
         });
     }
@@ -1274,9 +1323,13 @@ public class LanSyncTransport implements SyncTransport {
     private static int scoreNetworkInterface(NetworkInterface nif) {
         String name = (nif.getName() + " " + nif.getDisplayName()).toLowerCase(Locale.ROOT);
         int score = 0;
-        if (name.contains("wlan") || name.contains("wlp") || name.contains("wi-fi") || name.contains("wifi") || name.contains("wireless")) {
+        if (name.contains("wlan") || name.contains("wlp") || name.contains("wi-fi")
+                || name.contains("wifi") || name.contains("wireless") || name.contains("kablosuz")
+                || name.contains("802.11")) {
             score += 40;
-        } else if (name.contains("eth") || name.contains("enp") || name.contains("eno") || name.contains("ens") || name.contains("ethernet")) {
+        } else if (name.contains("eth") || name.contains("enp") || name.contains("eno")
+                || name.contains("ens") || name.contains("ethernet") || name.contains("yerel ağ")
+                || name.contains("yerel ag") || name.contains("gigabit")) {
             score += 35;
         } else if (name.contains("usb") || name.contains("rndis")) {
             score += 10;
@@ -1298,37 +1351,50 @@ public class LanSyncTransport implements SyncTransport {
     }
 
     private static boolean isLikelyVirtualAdapter(NetworkInterface nif) {
-        String name = (nif.getName() + " " + nif.getDisplayName()).toLowerCase(Locale.ROOT);
-        return name.contains("vethernet")
-                || name.contains("virtualbox")
-                || name.contains("vbox")
-                || name.contains("vmware")
-                || name.contains("vmnet")
-                || name.contains("hyper-v")
-                || name.contains("wsl")
-                || name.contains("docker")
-                || name.contains("podman")
-                || name.contains("cni")
-                || name.contains("waydroid")
-                || name.contains("lxd")
-                || name.contains("lxc")
-                || name.contains("br-")
-                || name.contains("virbr")
-                || name.contains("veth")
-                || name.contains("tailscale")
-                || name.contains("wireguard")
-                || name.contains("nordlynx")
-                || name.contains("proton")
-                || name.contains("zerotier")
-                || name.contains("hamachi")
-                || name.contains("dummy")
-                || name.contains("bnep")
-                || name.contains("pan")
-                || name.startsWith("zt")
-                || name.startsWith("wg")
-                || name.startsWith("utun")
-                || name.contains("tun")
-                || name.contains("tap");
+        String shortName = nif.getName() == null ? "" : nif.getName().toLowerCase(Locale.ROOT);
+        String displayName = nif.getDisplayName() == null ? "" : nif.getDisplayName().toLowerCase(Locale.ROOT);
+        String combined = shortName + " " + displayName;
+        return shortName.startsWith("zt")
+                || shortName.startsWith("wg")
+                || shortName.startsWith("utun")
+                || shortName.startsWith("tun")
+                || shortName.startsWith("tap")
+                || shortName.startsWith("pan")
+                || shortName.startsWith("bnep")
+                || shortName.startsWith("virbr")
+                || shortName.startsWith("veth")
+                || shortName.startsWith("br-")
+                || shortName.startsWith("docker")
+                || combined.contains("vethernet")
+                || combined.contains("virtualbox")
+                || combined.contains("vbox")
+                || combined.contains("vmware")
+                || combined.contains("vmnet")
+                || combined.contains("hyper-v")
+                || combined.contains("wsl")
+                || combined.contains("docker")
+                || combined.contains("podman")
+                || combined.contains("cni")
+                || combined.contains("waydroid")
+                || combined.contains("lxd")
+                || combined.contains("lxc")
+                || combined.contains("tailscale")
+                || combined.contains("wireguard")
+                || combined.contains("nordlynx")
+                || combined.contains("proton")
+                || combined.contains("zerotier")
+                || combined.contains("hamachi")
+                || combined.contains("dummy")
+                || combined.contains("personal area network")
+                || combined.contains("bluetooth")
+                || combined.contains("tap-windows")
+                || combined.contains("wintun")
+                || combined.contains("teredo")
+                || combined.contains("isatap")
+                || combined.contains("loopback")
+                || combined.contains("npcap")
+                || combined.contains("virtual")
+                || combined.contains("vpn");
     }
 
     private void notifyStateChanged() {

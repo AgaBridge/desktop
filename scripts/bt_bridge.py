@@ -18,6 +18,7 @@ from gi.repository import GLib
 
 
 PROFILE_PATH = f"/agabridge/rfcomm/profile_{os.getpid()}"
+CANDIDATE_CHANNELS = (22, 23, 24, 25, 26, 27, 28, 29, 30, 19, 20, 21, 18)
 
 
 def close_socket_quietly(sock):
@@ -173,53 +174,121 @@ def detect_adapter_info(bus):
         om = dbus.Interface(bus.get_object("org.bluez", "/"), "org.freedesktop.DBus.ObjectManager")
         objects = om.GetManagedObjects()
         fallback = None
-        for _path, ifaces in objects.items():
+        for path, ifaces in objects.items():
             adapter = ifaces.get("org.bluez.Adapter1")
             if adapter is not None:
                 alias = str(adapter.get("Alias", adapter.get("Name", "Bluetooth")))
                 address = str(adapter.get("Address", ""))
                 powered = bool(adapter.get("Powered", False))
                 if powered and address:
-                    return alias, address, True
+                    return str(path), alias, address, True
                 if fallback is None and address:
-                    fallback = (alias, address, powered)
+                    fallback = (str(path), alias, address, powered)
         if fallback is not None:
             return fallback
     except Exception:
         pass
-    return "", "", False
+    return "", "", "", False
 
 
-def register_bluez_profile(bus, service_uuid):
+def is_rfcomm_channel_free(adapter_address, channel):
+    s = None
+    try:
+        s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
+        s.bind((adapter_address, channel))
+        return True
+    except OSError:
+        return False
+    finally:
+        if s is not None:
+            try:
+                s.close()
+            except Exception:
+                pass
+
+
+def build_sdp_record(service_uuid, channel):
+    return (
+        '<?xml version="1.0" encoding="UTF-8" ?>\n'
+        '<record>\n'
+        '  <attribute id="0x0001">\n'
+        '    <sequence>\n'
+        f'      <uuid value="{service_uuid}"/>\n'
+        '      <uuid value="0x1101"/>\n'
+        '    </sequence>\n'
+        '  </attribute>\n'
+        '  <attribute id="0x0004">\n'
+        '    <sequence>\n'
+        '      <sequence>\n'
+        '        <uuid value="0x0100"/>\n'
+        '      </sequence>\n'
+        '      <sequence>\n'
+        '        <uuid value="0x0003"/>\n'
+        f'        <uint8 value="0x{channel:02x}"/>\n'
+        '      </sequence>\n'
+        '    </sequence>\n'
+        '  </attribute>\n'
+        '  <attribute id="0x0005">\n'
+        '    <sequence>\n'
+        '      <uuid value="0x1002"/>\n'
+        '    </sequence>\n'
+        '  </attribute>\n'
+        '  <attribute id="0x0009">\n'
+        '    <sequence>\n'
+        '      <sequence>\n'
+        '        <uuid value="0x1101"/>\n'
+        '        <uint16 value="0x0102"/>\n'
+        '      </sequence>\n'
+        '    </sequence>\n'
+        '  </attribute>\n'
+        '  <attribute id="0x0100">\n'
+        '    <text value="AgaBridge"/>\n'
+        '  </attribute>\n'
+        '</record>'
+    )
+
+
+def register_bluez_profile(bus, service_uuid, adapter_address):
     manager = dbus.Interface(
         bus.get_object("org.bluez", "/org/bluez"),
         "org.bluez.ProfileManager1",
     )
-    opts = {
-        "Role": "server",
-        "Name": "AgaBridge",
-        "AutoConnect": dbus.Boolean(True),
-        "RequireAuthentication": dbus.Boolean(False),
-        "RequireAuthorization": dbus.Boolean(False),
-    }
-    try:
-        manager.RegisterProfile(PROFILE_PATH, service_uuid, opts)
-        return manager, ""
-    except dbus.DBusException as ex:
-        err_name = ex.get_dbus_name() or ""
-        if "AlreadyExists" in err_name:
-            try:
-                manager.UnregisterProfile(PROFILE_PATH)
-            except Exception:
-                pass
-            try:
-                manager.RegisterProfile(PROFILE_PATH, service_uuid, opts)
-                return manager, ""
-            except Exception as ex2:
-                return None, f"BlueZ profili zaten baska bir ornekte kayitli ({ex2})"
-        return None, f"BlueZ profili kaydedilemedi ({ex})"
-    except Exception as ex:
-        return None, f"BlueZ profili kaydedilemedi ({ex})"
+    free_channels = [c for c in CANDIDATE_CHANNELS if not adapter_address or is_rfcomm_channel_free(adapter_address, c)]
+    if not free_channels:
+        free_channels = list(CANDIDATE_CHANNELS)
+
+    last_err = ""
+    for channel in free_channels:
+        opts = {
+            "Role": "server",
+            "Name": "AgaBridge",
+            "Channel": dbus.UInt16(channel),
+            "ServiceRecord": build_sdp_record(service_uuid, channel),
+            "AutoConnect": dbus.Boolean(False),
+            "RequireAuthentication": dbus.Boolean(False),
+            "RequireAuthorization": dbus.Boolean(False),
+        }
+        try:
+            manager.RegisterProfile(PROFILE_PATH, service_uuid, opts)
+            return manager, channel, ""
+        except dbus.DBusException as ex:
+            err_name = ex.get_dbus_name() or ""
+            if "AlreadyExists" in err_name:
+                try:
+                    manager.UnregisterProfile(PROFILE_PATH)
+                except Exception:
+                    pass
+                try:
+                    manager.RegisterProfile(PROFILE_PATH, service_uuid, opts)
+                    return manager, channel, ""
+                except Exception as ex2:
+                    last_err = f"BlueZ profili baska bir ornekte kayitli ({ex2})"
+            else:
+                last_err = f"BlueZ profili kaydedilemedi (kanal {channel}: {ex})"
+        except Exception as ex:
+            last_err = f"BlueZ profili kaydedilemedi (kanal {channel}: {ex})"
+
+    return None, 0, last_err or "Uygun RFCOMM kanali bulunamadi"
 
 
 def main():
@@ -240,24 +309,34 @@ def main():
         sys.exit(2)
 
     profile = AgaBridgeProfile(bus, PROFILE_PATH, tcp_port)
-    state = {"alias": "", "address": "", "powered": False, "manager": None, "registered": False}
+    state = {
+        "adapter_path": "",
+        "alias": "",
+        "address": "",
+        "powered": False,
+        "manager": None,
+        "registered": False,
+        "channel": 0,
+    }
 
     def emit_state():
         if not state["address"]:
             print("BT_UNAVAILABLE:Bluetooth adaptoru bulunamadi", flush=True)
             return
         if not state["registered"]:
-            mgr, err = register_bluez_profile(bus, service_uuid)
+            mgr, chan, err = register_bluez_profile(bus, service_uuid, state["address"])
             if mgr is None:
                 print(f"BT_UNAVAILABLE:{err}", flush=True)
                 return
             state["manager"] = mgr
+            state["channel"] = chan
             state["registered"] = True
         tag = "ON" if state["powered"] else "OFF"
-        print(f"BT_READY:{state['alias']}|{state['address']}|{tag}", flush=True)
+        print(f"BT_READY:{state['alias']}|{state['address']}|{tag}|{state['channel']}", flush=True)
 
     def refresh_adapter():
-        alias, address, powered = detect_adapter_info(bus)
+        path, alias, address, powered = detect_adapter_info(bus)
+        state["adapter_path"] = path
         state["alias"] = alias
         state["address"] = address
         state["powered"] = powered
@@ -286,6 +365,7 @@ def main():
     def on_interfaces_removed(_path, interfaces):
         if "org.bluez.Adapter1" in interfaces:
             state["registered"] = False
+            state["channel"] = 0
             refresh_adapter()
 
     def on_bluez_owner_changed(name, _old_owner, new_owner):
@@ -294,11 +374,13 @@ def main():
         if not new_owner:
             state["registered"] = False
             state["manager"] = None
+            state["channel"] = 0
             state["address"] = ""
             state["powered"] = False
             print("BT_UNAVAILABLE:BlueZ servisi durdu", flush=True)
         else:
             state["registered"] = False
+            state["channel"] = 0
             GLib.timeout_add(500, lambda: (refresh_adapter(), False)[1])
 
     try:
@@ -334,7 +416,8 @@ def main():
     def stdin_watch():
         try:
             for raw in sys.stdin:
-                if raw.strip() == "QUIT":
+                cmd = raw.strip()
+                if cmd == "QUIT":
                     break
         except Exception:
             pass
