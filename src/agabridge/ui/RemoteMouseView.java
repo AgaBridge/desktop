@@ -48,7 +48,7 @@ public class RemoteMouseView extends JPanel {
         setOpaque(false);
         setLayout(new BorderLayout(0, 0));
         setBorder(new EmptyBorder(4, 22, 20, 22));
-        JPanel access = Karo.stack(Karo.hero("Uzak fare", "Fare ve klavye", "mouse"), buildControlCard());
+        JPanel access = Karo.stack(Karo.hero(Lang.text("Uzak fare", "Remote mouse"), Lang.text("Fare ve klavye", "Mouse and keyboard"), "mouse"), buildControlCard());
         JPanel controls = Karo.stack(buildTuningCard(), buildActivityCard());
         add(Karo.columns(access, controls, .41, 810));
         refreshStateLabels();
@@ -68,12 +68,12 @@ public class RemoteMouseView extends JPanel {
         titleGroup.setOpaque(false);
         titleGroup.setMinimumSize(new Dimension(0, 0));
 
-        JLabel title = new JLabel("Erişim");
+        JLabel title = new JLabel(Lang.text("Erişim", "Access"));
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
 
         stateBadge = new RoundedPanel(12, Theme.WARNING_BG, Theme.WARNING, new FlowLayout(FlowLayout.CENTER, 8, 3));
-        stateBadgeLabel = new JLabel("Kapalı");
+        stateBadgeLabel = new JLabel(Lang.text("Kapalı", "Off"));
         stateBadgeLabel.setFont(Theme.FONT_SMALL);
         stateBadgeLabel.setForeground(Theme.WARNING);
         stateBadge.add(stateBadgeLabel);
@@ -87,12 +87,12 @@ public class RemoteMouseView extends JPanel {
         headerRow.add(centerVertically(controlToggle), BorderLayout.EAST);
 
         WrapLabel desc = new WrapLabel(
-                "Açtığında bağlı telefon bu bilgisayarın imlecini ve klavyesini yönetebilir.",
+                Lang.text("Açtığında bağlı telefon bu bilgisayarın imlecini ve klavyesini yönetebilir.", "Allow the connected phone to control your mouse and keyboard."),
                 Theme.FONT_BODY,
                 Theme.TEXT_SECONDARY
         );
 
-        backendLabel = new JLabel("Sürücü  ·  " + mouseService.getActiveBackend().getLabel());
+        backendLabel = new JLabel(Lang.text("Sürücü  ·  ", "Driver  ·  ") + mouseService.getActiveBackend().getLabel());
         backendLabel.setFont(Theme.FONT_SMALL);
         backendLabel.setForeground(Theme.TEXT_MUTED);
         backendLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -120,7 +120,7 @@ public class RemoteMouseView extends JPanel {
         pad.setAlignmentX(LEFT_ALIGNMENT);
         card.add(pad);
         card.add(Box.createVerticalStrut(14));
-        lastActivityLabel = Karo.label("Henüz hareket yok", Theme.FONT_SMALL, Theme.TEXT_MUTED);
+        lastActivityLabel = Karo.label(Lang.text("Henüz hareket yok", "No activity yet"), Theme.FONT_SMALL, Theme.TEXT_MUTED);
         card.add(lastActivityLabel);
         return card;
     }
@@ -131,7 +131,7 @@ public class RemoteMouseView extends JPanel {
         card.setBorder(new EmptyBorder(20, 20, 20, 20));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel title = new JLabel("Hareket ve kaydırma");
+        JLabel title = new JLabel(Lang.text("Hareket ve kaydırma", "Motion and scrolling"));
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -164,13 +164,13 @@ public class RemoteMouseView extends JPanel {
 
         card.add(title);
         card.add(Box.createVerticalStrut(14));
-        card.add(sliderRow("İmleç Hızı", sensSlider, sensitivityValueLabel));
+        card.add(sliderRow(Lang.text("İmleç Hızı", "Pointer speed"), sensSlider, sensitivityValueLabel));
         card.add(Box.createVerticalStrut(12));
-        card.add(sliderRow("Kaydırma Hızı", scrollSlider, scrollValueLabel));
+        card.add(sliderRow(Lang.text("Kaydırma Hızı", "Scroll speed"), scrollSlider, scrollValueLabel));
         card.add(Box.createVerticalStrut(12));
-        card.add(toggleRow("Doğal kaydırma", naturalScrollToggle));
+        card.add(toggleRow(Lang.text("Doğal kaydırma", "Natural scrolling"), naturalScrollToggle));
         card.add(Box.createVerticalStrut(12));
-        card.add(toggleRow("Türkçe Q klavye", turkishLayoutToggle));
+        card.add(toggleRow(Lang.text("Türkçe Q klavye", "Turkish Q keyboard"), turkishLayoutToggle));
         return card;
     }
 
@@ -180,11 +180,11 @@ public class RemoteMouseView extends JPanel {
         card.setBorder(new EmptyBorder(20, 20, 20, 20));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        card.add(Karo.label("Dokunma hareketleri", Theme.FONT_SECTION, Theme.TEXT_PRIMARY));
+        card.add(Karo.label(Lang.text("Dokunma hareketleri", "Touch gestures"), Theme.FONT_SECTION, Theme.TEXT_PRIMARY));
         JPanel gestures = Karo.panel(new java.awt.GridLayout(0, 1, 0, 6));
         gestures.setAlignmentX(LEFT_ALIGNMENT);
-        String[][] shortcuts = {{"Tek parmak", "İmleci taşı"}, {"Dokun", "Sol tık"},
-                {"Basılı tut", "Sağ tık"}, {"İki parmak", "Kaydır"}, {"Alt şerit", "Sol ve sağ tuş"}};
+        String[][] shortcuts = {{Lang.text("Tek parmak", "One finger"), Lang.text("İmleci taşı", "Move pointer")}, {Lang.text("Dokun", "Tap"), Lang.text("Sol tık", "Left click")},
+                {Lang.text("Basılı tut", "Long press"), Lang.text("Sağ tık", "Right click")}, {Lang.text("İki parmak", "Two fingers"), Lang.text("Kaydır", "Scroll")}, {Lang.text("Alt şerit", "Bottom bar"), Lang.text("Sol ve sağ tuş", "Left and right buttons")}};
         for (String[] entry : shortcuts) {
             JPanel row = new RoundedPanel(12, Theme.BG_INPUT, null, new BorderLayout());
             row.setBorder(new EmptyBorder(8, 14, 8, 14));
@@ -206,7 +206,7 @@ public class RemoteMouseView extends JPanel {
 
     private void handleToggleChanged(boolean enabled) {
         mouseService.setEnabled(enabled, msg -> SwingUtilities.invokeLater(() -> {
-            backendLabel.setText("Sürücü  ·  " + mouseService.getActiveBackend().getLabel());
+            backendLabel.setText(Lang.text("Sürücü  ·  ", "Driver  ·  ") + mouseService.getActiveBackend().getLabel());
             if (feedbackConsumer != null) {
                 feedbackConsumer.accept(msg);
             }
@@ -215,8 +215,8 @@ public class RemoteMouseView extends JPanel {
         refreshStateLabels();
         if (feedbackConsumer != null) {
             feedbackConsumer.accept(enabled
-                    ? "Telefondan fare kontrolü açıldı."
-                    : "Telefondan fare kontrolü kapatıldı.");
+                    ? Lang.text("Telefondan fare kontrolü açıldı.", "Remote mouse enabled.")
+                    : Lang.text("Telefondan fare kontrolü kapatıldı.", "Remote mouse disabled."));
         }
     }
 
@@ -233,24 +233,24 @@ public class RemoteMouseView extends JPanel {
             return;
         }
         String now = LocalTime.now().format(TIME_FMT);
-        lastActivityLabel.setText("Son etkinlik (" + now + "): " + text);
-        backendLabel.setText("Sürücü  ·  " + mouseService.getActiveBackend().getLabel());
+        lastActivityLabel.setText(Lang.text("Son etkinlik (", "Last activity (") + now + "): " + text);
+        backendLabel.setText(Lang.text("Sürücü  ·  ", "Driver  ·  ") + mouseService.getActiveBackend().getLabel());
     }
 
-    private void refreshStateLabels() {
+    void refreshStateLabels() {
         boolean active = controlToggle.isSelected();
         if (active) {
             stateBadge.setBackground(Theme.SUCCESS_BG);
             stateBadge.setBorderColor(Theme.SUCCESS);
             stateBadgeLabel.setForeground(Theme.SUCCESS);
-            stateBadgeLabel.setText("Açık");
+            stateBadgeLabel.setText(Lang.text("Açık", "On"));
         } else {
             stateBadge.setBackground(Theme.WARNING_BG);
             stateBadge.setBorderColor(Theme.WARNING);
             stateBadgeLabel.setForeground(Theme.WARNING);
-            stateBadgeLabel.setText("Kapalı");
+            stateBadgeLabel.setText(Lang.text("Kapalı", "Off"));
         }
-        backendLabel.setText("Sürücü  ·  " + mouseService.getActiveBackend().getLabel());
+        backendLabel.setText(Lang.text("Sürücü  ·  ", "Driver  ·  ") + mouseService.getActiveBackend().getLabel());
     }
 
     private static String formatSensitivity(int tenths) {

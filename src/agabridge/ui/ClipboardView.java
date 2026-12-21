@@ -73,7 +73,7 @@ public class ClipboardView extends JPanel {
         setOpaque(false);
         setLayout(new BorderLayout(0, 14));
         setBorder(new EmptyBorder(4, 22, 20, 22));
-        JPanel editor = Karo.stack(Karo.hero("Pano", "Bilgisayardan telefona", "clip"), buildComposeCard());
+        JPanel editor = Karo.stack(Karo.hero(Lang.text("Pano", "Clipboard"), Lang.text("Bilgisayardan telefona", "From computer to phone"), "clip"), buildComposeCard());
         add(Karo.columns(editor, buildHistorySection(), .40, 814));
         renderItems(List.of());
     }
@@ -90,7 +90,7 @@ public class ClipboardView extends JPanel {
         RoundedPanel card = new RoundedPanel(20, Theme.BG_CARD, Theme.BORDER, new BorderLayout(0, 10));
         card.setBorder(new EmptyBorder(14, 18, 14, 18));
 
-        JLabel title = new JLabel("Yeni metin");
+        JLabel title = new JLabel(Lang.text("Yeni metin", "New text"));
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
 
@@ -107,7 +107,7 @@ public class ClipboardView extends JPanel {
                     g2.setFont(getFont());
                     g2.setColor(Theme.TEXT_MUTED);
                     FontMetrics fm = g2.getFontMetrics();
-                    g2.drawString("Metin yaz veya yapıştır…", 2, fm.getAscent() + 1);
+                    g2.drawString(Lang.text("Metin yaz veya yapıştır…", "Type or paste text…"), 2, fm.getAscent() + 1);
                     g2.dispose();
                 }
             }
@@ -134,16 +134,16 @@ public class ClipboardView extends JPanel {
         inputWrap.add(scroll, BorderLayout.CENTER);
 
         JPanel actions = Karo.panel(new java.awt.GridLayout(1, 2, 8, 0));
-        StyledButton pullBtn = new StyledButton("Panodan al", Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
+        StyledButton pullBtn = new StyledButton(Lang.text("Panodan al", "Paste"), Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
         pullBtn.addActionListener(e -> onPullSystemClipboard.accept(composeArea));
 
-        StyledButton sendBtn = new StyledButton("Gönder", Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG, 10, Theme.FONT_SMALL);
+        StyledButton sendBtn = new StyledButton(Lang.text("Gönder", "Send"), Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG, 10, Theme.FONT_SMALL);
         sendBtn.addActionListener(e -> sendComposeText());
 
         actions.add(pullBtn);
         actions.add(sendBtn);
 
-        sendBtn.setToolTipText("Telefona gönder  ·  Ctrl+Enter");
+        sendBtn.setToolTipText(Lang.text("Telefona gönder  ·  Ctrl+Enter", "Send to phone  ·  Ctrl+Enter"));
         JPanel heading = Karo.panel(new BorderLayout());
         heading.add(title);
         heading.add(Karo.label("Ctrl + Enter", Theme.FONT_SMALL, Theme.TEXT_MUTED), BorderLayout.EAST);
@@ -158,7 +158,7 @@ public class ClipboardView extends JPanel {
         JPanel section = Karo.card(new BorderLayout(0, 16));
         JPanel controlsPanel = Karo.panel(new BorderLayout(0, 14));
         SegmentedControl filterControl = new SegmentedControl(
-                List.of("Tümü", "Masaüstü", "Telefon"),
+                List.of(Lang.text("Tümü", "All"), Lang.text("Masaüstü", "Desktop"), Lang.text("Telefon", "Phone")),
                 index -> {
                     activeFilter = switch (index) {
                         case 1 -> FILTER_DESKTOP;
@@ -185,7 +185,7 @@ public class ClipboardView extends JPanel {
                     g2.setColor(Theme.TEXT_MUTED);
                     FontMetrics fm = g2.getFontMetrics();
                     int y = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
-                    g2.drawString("Geçmişte ara...", 2, y);
+                    g2.drawString(Lang.text("Geçmişte ara...", "Search history..."), 2, y);
                     g2.dispose();
                 }
             }
@@ -195,13 +195,13 @@ public class ClipboardView extends JPanel {
         searchField.setCaretColor(Theme.TEXT_PRIMARY);
         searchField.setFont(Theme.FONT_SMALL);
         searchField.setBorder(BorderFactory.createEmptyBorder());
-        searchField.setToolTipText("Pano geçmişinde ara");
+        searchField.setToolTipText(Lang.text("Pano geçmişinde ara", "Search clipboard history"));
 
         clearSearchBtn = new JLabel("×");
         clearSearchBtn.setFont(Theme.FONT_BODY_BOLD);
         clearSearchBtn.setForeground(Theme.TEXT_MUTED);
         clearSearchBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        clearSearchBtn.setToolTipText("Aramayı temizle");
+        clearSearchBtn.setToolTipText(Lang.text("Aramayı temizle", "Clear search"));
         clearSearchBtn.setVisible(false);
         clearSearchBtn.addMouseListener(new MouseAdapter() {
             @Override
@@ -246,11 +246,11 @@ public class ClipboardView extends JPanel {
         JPanel metaActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         metaActions.setOpaque(false);
 
-        countLabel = new JLabel("0 öğe");
+        countLabel = new JLabel(Lang.text("0 öğe", "0 items"));
         countLabel.setFont(Theme.FONT_SMALL);
         countLabel.setForeground(Theme.TEXT_MUTED);
 
-        StyledButton clearBtn = new StyledButton("Temizle", Theme.BG_CARD, Theme.DANGER_HOVER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
+        StyledButton clearBtn = new StyledButton(Lang.text("Temizle", "Clear"), Theme.BG_CARD, Theme.DANGER_HOVER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
         clearBtn.addActionListener(e -> onClearAll.run());
 
 
@@ -260,7 +260,7 @@ public class ClipboardView extends JPanel {
         rightControlsPanel.add(metaActions, BorderLayout.EAST);
 
         JPanel heading = Karo.panel(new BorderLayout());
-        heading.add(Karo.label("Pano geçmişi", Theme.FONT_SECTION, Theme.TEXT_PRIMARY));
+        heading.add(Karo.label(Lang.text("Pano geçmişi", "Clipboard history"), Theme.FONT_SECTION, Theme.TEXT_PRIMARY));
         heading.add(countLabel, BorderLayout.EAST);
         controlsPanel.add(heading, BorderLayout.NORTH);
         controlsPanel.add(rightControlsPanel, BorderLayout.CENTER);
@@ -271,7 +271,7 @@ public class ClipboardView extends JPanel {
         listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
         listPanel.setBorder(new EmptyBorder(0, 0, 4, 4));
 
-        history = new Karo.History(listPanel, "clip", "Görüntülenecek metin yok", "Kopyalanan metinler burada görünür.");
+        history = new Karo.History(listPanel, "clip", Lang.text("Görüntülenecek metin yok", "No text to show"), Lang.text("Kopyalanan metinler burada görünür.", "Copied text appears here."));
         section.add(controlsPanel, BorderLayout.NORTH);
         section.add(history, BorderLayout.CENTER);
         return section;
@@ -293,7 +293,7 @@ public class ClipboardView extends JPanel {
             shownCount++;
         }
 
-        countLabel.setText(shownCount + " öğe");
+        countLabel.setText(shownCount + Lang.text(" öğe", " items"));
 
         history.showRows(shownCount > 0);
         listPanel.revalidate();
@@ -322,7 +322,7 @@ public class ClipboardView extends JPanel {
                 null,
                 new FlowLayout(FlowLayout.LEFT, 8, 3)
         );
-        JLabel badgeText = new JLabel(item.source().getLabel());
+        JLabel badgeText = new JLabel(Lang.text(item.source().getLabel(), item.source().name().equals("PHONE") ? "Phone" : "Desktop"));
         badgeText.setFont(Theme.FONT_SMALL);
         badgeText.setForeground(fromPhone ? Theme.PHONE_BADGE_FG : Theme.DESKTOP_BADGE_FG);
         badge.add(badgeText);
@@ -372,12 +372,12 @@ public class ClipboardView extends JPanel {
         Insets copyIns = new Insets(Theme.scaled(3), Theme.scaled(10), Theme.scaled(3), Theme.scaled(10));
         Insets delIns = new Insets(Theme.scaled(3), Theme.scaled(8), Theme.scaled(3), Theme.scaled(8));
 
-        StyledButton copyBtn = new StyledButton("Kopyala", Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY, 8, Theme.FONT_SMALL, Theme.BORDER);
+        StyledButton copyBtn = new StyledButton(Lang.text("Kopyala", "Copy"), Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY, 8, Theme.FONT_SMALL, Theme.BORDER);
         copyBtn.setMargin(copyIns);
         copyBtn.setMinHeight(btnH);
         copyBtn.addActionListener(e -> onCopyItem.accept(item.content()));
 
-        StyledButton deleteBtn = new StyledButton("Sil", Theme.BG_CARD_ALT, Theme.DANGER_HOVER, Theme.TEXT_PRIMARY, 8, Theme.FONT_SMALL, Theme.BORDER);
+        StyledButton deleteBtn = new StyledButton(Lang.text("Sil", "Delete"), Theme.BG_CARD_ALT, Theme.DANGER_HOVER, Theme.TEXT_PRIMARY, 8, Theme.FONT_SMALL, Theme.BORDER);
         deleteBtn.setMargin(delIns);
         deleteBtn.setMinHeight(btnH);
         deleteBtn.addActionListener(e -> onDeleteItem.accept(index));

@@ -146,7 +146,7 @@ public class ScreenMirrorView extends JPanel {
     private JPanel buildStagePanel() {
         JPanel stage = Karo.panel(new BorderLayout(14, 0));
         ScrollablePanel controls = new ScrollablePanel(new BorderLayout());
-        JPanel group = Karo.stack(Karo.hero("Ekran", "Telefonu yansıt", "screen"),
+        JPanel group = Karo.stack(Karo.hero(Lang.text("Ekran", "Screen"), Lang.text("Telefonu yansıt", "Mirror your phone"), "screen"),
                 buildTopToolbar(), buildBottomNavBar());
         controls.add(group, BorderLayout.NORTH);
         javax.swing.JScrollPane scroll = Karo.scroll(controls);
@@ -171,7 +171,7 @@ public class ScreenMirrorView extends JPanel {
         card.setBorder(new EmptyBorder(14, 16, 14, 16));
         JPanel presets = Karo.panel(new java.awt.GridLayout(0, 1, 0, 6));
         startStopBtn = new StyledButton(
-                "Yansıtmayı başlat",
+                Lang.text("Yansıtmayı başlat", "Start mirroring"),
                 Theme.ACCENT,
                 Theme.ACCENT_HOVER,
                 Theme.PILL_ACTIVE_FG,
@@ -181,7 +181,7 @@ public class ScreenMirrorView extends JPanel {
         startStopBtn.setMinHeight(30);
         startStopBtn.setMargin(new Insets(5, 13, 5, 13));
         startStopBtn.addActionListener(e -> handleStartStopClicked());
-        card.add(Karo.label("Görüntü kalitesi", Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        card.add(Karo.label(Lang.text("Görüntü kalitesi", "Video quality"), Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
 
         for (QualityPreset preset : QualityPreset.values()) {
             StyledButton presetBtn = new StyledButton(
@@ -201,19 +201,19 @@ public class ScreenMirrorView extends JPanel {
         }
 
         streamBadge = new RoundedPanel(10, Theme.BG_INPUT, Theme.BORDER_SUBTLE, new FlowLayout(FlowLayout.CENTER, 8, 4));
-        streamBadgeLabel = new JLabel("Hazır · AES-256 H.264");
+        streamBadgeLabel = new JLabel(Lang.text("Hazır · AES-256 H.264", "Ready · AES-256 H.264"));
         streamBadgeLabel.setFont(Theme.FONT_SMALL);
         streamBadgeLabel.setForeground(Theme.TEXT_SECONDARY);
         streamBadge.add(streamBadgeLabel);
 
         touchBadge = new RoundedPanel(10, Theme.WARNING_BG, Theme.WARNING, new FlowLayout(FlowLayout.CENTER, 8, 4));
-        touchBadgeLabel = new JLabel("Yalnızca izleme");
+        touchBadgeLabel = new JLabel(Lang.text("Yalnızca izleme", "View only"));
         touchBadgeLabel.setFont(Theme.FONT_SMALL);
         touchBadgeLabel.setForeground(Theme.WARNING);
         touchBadge.add(touchBadgeLabel);
 
         popOutBtn = new StyledButton(
-                "Ayrı pencerede aç",
+                Lang.text("Ayrı pencerede aç", "Open in separate window"),
                 Theme.BG_INPUT,
                 Theme.BG_CARD_ALT,
                 Theme.TEXT_PRIMARY,
@@ -238,13 +238,13 @@ public class ScreenMirrorView extends JPanel {
     private JPanel buildBottomNavBar() {
         JPanel card = Karo.card(new BorderLayout(0, 8));
         card.setBorder(new EmptyBorder(14, 16, 14, 16));
-        card.add(Karo.label("Telefon tuşları", Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        card.add(Karo.label(Lang.text("Telefon tuşları", "Phone buttons"), Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
         JPanel nav = Karo.panel(new java.awt.GridLayout(0, 2, 6, 6));
-        nav.add(createNavButton("Geri", "ACTION|BACK"));
-        nav.add(createNavButton("Ana ekran", "ACTION|HOME"));
-        nav.add(createNavButton("Son açılanlar", "ACTION|RECENTS"));
-        nav.add(createNavButton("Bildirimler", "ACTION|NOTIFICATIONS"));
-        nav.add(createNavButton("Kilit", "ACTION|LOCK"));
+        nav.add(createNavButton(Lang.text("Geri", "Back"), "ACTION|BACK"));
+        nav.add(createNavButton(Lang.text("Ana ekran", "Home"), "ACTION|HOME"));
+        nav.add(createNavButton(Lang.text("Son açılanlar", "Recents"), "ACTION|RECENTS"));
+        nav.add(createNavButton(Lang.text("Bildirimler", "Notifications"), "ACTION|NOTIFICATIONS"));
+        nav.add(createNavButton(Lang.text("Kilit", "Lock"), "ACTION|LOCK"));
         card.add(nav);
         return card;
     }
@@ -273,12 +273,12 @@ public class ScreenMirrorView extends JPanel {
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
         card.setBorder(new EmptyBorder(26, 30, 26, 30));
 
-        JLabel title = new JLabel("Ekran yansıtma ayrı pencerede açık");
+        JLabel title = new JLabel(Lang.text("Ekran yansıtma ayrı pencerede açık", "Mirroring in a separate window"));
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
         title.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        JLabel sub = new JLabel("<html><div style='text-align:center;'>Yayın kesilmeden pencereyi taşıyabilir, yeniden boyutlandırabilir veya geri alabilirsiniz.</div></html>");
+        JLabel sub = new JLabel(Lang.text("<html><div style='text-align:center;'>Yayın kesilmeden pencereyi taşıyabilir, yeniden boyutlandırabilir veya geri alabilirsiniz.</div></html>", "<html><div style='text-align:center;'>Move, resize or restore the window without interrupting the stream.</div></html>"));
         sub.setFont(Theme.FONT_SMALL);
         sub.setForeground(Theme.TEXT_SECONDARY);
         sub.setHorizontalAlignment(SwingConstants.CENTER);
@@ -289,7 +289,7 @@ public class ScreenMirrorView extends JPanel {
         actions.setOpaque(false);
 
         StyledButton bringFrontBtn = new StyledButton(
-                "Öne getir",
+                Lang.text("Öne getir", "Bring to front"),
                 Theme.BG_INPUT,
                 Theme.BG_CARD_ALT,
                 Theme.TEXT_PRIMARY,
@@ -306,7 +306,7 @@ public class ScreenMirrorView extends JPanel {
         });
 
         StyledButton dockBackBtn = new StyledButton(
-                "Ana pencereye al",
+                Lang.text("Ana pencereye al", "Return to main window"),
                 Theme.ACCENT,
                 Theme.ACCENT_HOVER,
                 Theme.PILL_ACTIVE_FG,
@@ -344,7 +344,7 @@ public class ScreenMirrorView extends JPanel {
                     currentFps = fps;
                     lastReportedFpsUpdateMs = System.currentTimeMillis();
                     refreshUiState();
-                    emitFeedback(String.format(Locale.US, "Ekran yansıtma başladı (%dx%d · %d fps).", width, height, fps));
+                    emitFeedback(String.format(Locale.US, Lang.text("Ekran yansıtma başladı (%dx%d · %d fps).", "Mirroring started (%dx%d · %d fps)."), width, height, fps));
                 });
             }
 
@@ -428,7 +428,7 @@ public class ScreenMirrorView extends JPanel {
             case "PENDING" -> {
                 pendingApproval = true;
                 refreshUiState();
-                emitFeedback("Telefondaki ekran paylaşımı onayını kabul edin.");
+                emitFeedback(Lang.text("Telefondaki ekran paylaşımı onayını kabul edin.", "Approve screen sharing on your phone."));
             }
             case "ACTIVE" -> {
                 pendingApproval = false;
@@ -449,8 +449,8 @@ public class ScreenMirrorView extends JPanel {
                     touchControlEnabled = "1".equals(parts[2]);
                     refreshUiState();
                     emitFeedback(touchControlEnabled
-                            ? "Telefonda dokunma kontrolü açıldı."
-                            : "Telefonda dokunma kontrolü kapatıldı (sadece izleme).");
+                            ? Lang.text("Telefonda dokunma kontrolü açıldı.", "Phone touch control enabled.")
+                            : Lang.text("Telefonda dokunma kontrolü kapatıldı (sadece izleme).", "Touch disabled (view only)."));
                 }
             }
             case "STOPPED" -> {
@@ -460,7 +460,7 @@ public class ScreenMirrorView extends JPanel {
                 screenCanvas.clearFrame();
                 refreshUiState();
                 if (parts.length >= 3 && !parts[2].isBlank()) {
-                    emitFeedback(parts[2]);
+                    emitFeedback(remoteMessage(parts[2]));
                 }
             }
             case "ERROR" -> {
@@ -470,7 +470,7 @@ public class ScreenMirrorView extends JPanel {
                 screenCanvas.clearFrame();
                 refreshUiState();
                 if (parts.length >= 3 && !parts[2].isBlank()) {
-                    emitFeedback(parts[2]);
+                    emitFeedback(remoteMessage(parts[2]));
                 }
             }
             default -> {
@@ -487,7 +487,7 @@ public class ScreenMirrorView extends JPanel {
         this.selectedPreset = preset;
         refreshUiState();
         if (streaming || pendingApproval) {
-            emitFeedback("Yeni kalite bir sonraki yansıtma başlatıldığında uygulanacak (" + preset.label + ").");
+            emitFeedback(Lang.text("Yeni kalite bir sonraki yansıtma başlatıldığında uygulanacak (", "Quality applies next time you start mirroring (") + preset.label + ").");
         }
     }
 
@@ -499,15 +499,15 @@ public class ScreenMirrorView extends JPanel {
             streaming = false;
             screenCanvas.clearFrame();
             refreshUiState();
-            emitFeedback("Ekran yansıtma durduruldu.");
+            emitFeedback(Lang.text("Ekran yansıtma durduruldu.", "Mirroring stopped."));
             return;
         }
         if (!connected) {
-            emitFeedback("Ekran yansıtma için önce telefonu bağlayın.");
+            emitFeedback(Lang.text("Ekran yansıtma için önce telefonu bağlayın.", "Connect your phone before mirroring."));
             return;
         }
         if (connectionMode == ConnectionMode.BLUETOOTH) {
-            emitFeedback("Ekran yansıtma yalnızca Wi-Fi bağlantısında kullanılabilir.");
+            emitFeedback(Lang.text("Ekran yansıtma yalnızca Wi-Fi bağlantısında kullanılabilir.", "Mirroring requires Wi-Fi."));
             return;
         }
         boolean hasFfmpeg = cachedFfmpegAvailable != null ? cachedFfmpegAvailable : mirrorService.isFfmpegAvailable();
@@ -515,8 +515,8 @@ public class ScreenMirrorView extends JPanel {
         if (!hasFfmpeg) {
             boolean win = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
             emitFeedback(win
-                    ? "Sistemde ffmpeg bulunamadı. Kurulum: winget install Gyan.FFmpeg"
-                    : "Sistemde ffmpeg bulunamadı.");
+                    ? Lang.text("Sistemde ffmpeg bulunamadı. Kurulum: winget install Gyan.FFmpeg", "ffmpeg missing. Install with winget install Gyan.FFmpeg")
+                    : Lang.text("Sistemde ffmpeg bulunamadı.", "ffmpeg not found."));
             refreshUiState();
             return;
         }
@@ -525,19 +525,19 @@ public class ScreenMirrorView extends JPanel {
         if (transport.sendScreenControl(cmd)) {
             pendingApproval = true;
             refreshUiState();
-            emitFeedback("Telefondan ekran paylaşımı onayı bekleniyor...");
+            emitFeedback(Lang.text("Telefondan ekran paylaşımı onayı bekleniyor...", "Waiting for screen sharing approval..."));
         } else {
-            emitFeedback("Yansıtma isteği telefona gönderilemedi.");
+            emitFeedback(Lang.text("Yansıtma isteği telefona gönderilemedi.", "Could not send mirroring request."));
         }
     }
 
     private void sendTouchOrWarn(String payload) {
         if (!connected) {
-            emitFeedback("Önce telefon bağlantısı kurun.");
+            emitFeedback(Lang.text("Önce telefon bağlantısı kurun.", "Connect your phone first."));
             return;
         }
         if (!touchControlEnabled) {
-            emitFeedback("Dokunma kontrolü için telefondaki Ekran Yansıtma sayfasından Erişilebilirlik iznini açın.");
+            emitFeedback(Lang.text("Dokunma kontrolü için telefondaki Ekran Yansıtma sayfasından Erişilebilirlik iznini açın.", "Enable accessibility on the Screen mirroring page on your phone."));
             return;
         }
         transport.sendScreenTouch(payload);
@@ -562,7 +562,7 @@ public class ScreenMirrorView extends JPanel {
         dockHostPanel.revalidate();
         dockHostPanel.repaint();
 
-        popoutFrame = new JFrame("AgaBridge — Telefon Ekranı");
+        popoutFrame = new JFrame(Lang.text("AgaBridge — Telefon Ekranı", "AgaBridge — Phone screen"));
         popoutFrame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         popoutFrame.setIconImages(AppLogo.createWindowIcons());
         popoutFrame.getContentPane().setBackground(Theme.BG_SHELL);
@@ -604,6 +604,19 @@ public class ScreenMirrorView extends JPanel {
         screenCanvas.requestFocusInWindow();
     }
 
+    void refreshLanguage() {
+        if (popoutFrame != null) {
+            Lang.refresh(popoutFrame);
+            updatePopoutTitle();
+            popoutFrame.repaint();
+        }
+        refreshUiState();
+    }
+
+    void refreshIcons(java.util.List<java.awt.Image> icons) {
+        if (popoutFrame != null) popoutFrame.setIconImages(icons);
+    }
+
     public void dockBack() {
         if (!poppedOut) {
             return;
@@ -632,35 +645,35 @@ public class ScreenMirrorView extends JPanel {
         JPanel dock = new RoundedPanel(19, Theme.BG_CARD, null, new WrapLayout(FlowLayout.CENTER, 4, 4));
         dock.setBorder(new EmptyBorder(3, 6, 3, 6));
 
-        PopoutIconButton backBtn = new PopoutIconButton(PopoutIconButton.IconKind.BACK, "Geri (Sağ tık)");
+        PopoutIconButton backBtn = new PopoutIconButton(PopoutIconButton.IconKind.BACK, Lang.text("Geri (Sağ tık)", "Back (right click)"));
         backBtn.addActionListener(e -> sendTouchOrWarn("ACTION|BACK"));
 
-        PopoutIconButton homeBtn = new PopoutIconButton(PopoutIconButton.IconKind.HOME, "Ana Ekran (Orta tık)");
+        PopoutIconButton homeBtn = new PopoutIconButton(PopoutIconButton.IconKind.HOME, Lang.text("Ana Ekran (Orta tık)", "Home (middle click)"));
         homeBtn.addActionListener(e -> sendTouchOrWarn("ACTION|HOME"));
 
-        PopoutIconButton recentsBtn = new PopoutIconButton(PopoutIconButton.IconKind.RECENTS, "Son Uygulamalar");
+        PopoutIconButton recentsBtn = new PopoutIconButton(PopoutIconButton.IconKind.RECENTS, Lang.text("Son Uygulamalar", "Recent apps"));
         recentsBtn.addActionListener(e -> sendTouchOrWarn("ACTION|RECENTS"));
 
-        PopoutIconButton notifsBtn = new PopoutIconButton(PopoutIconButton.IconKind.NOTIFICATIONS, "Bildirim Paneli");
+        PopoutIconButton notifsBtn = new PopoutIconButton(PopoutIconButton.IconKind.NOTIFICATIONS, Lang.text("Bildirim Paneli", "Notifications"));
         notifsBtn.addActionListener(e -> sendTouchOrWarn("ACTION|NOTIFICATIONS"));
 
-        PopoutIconButton lockBtn = new PopoutIconButton(PopoutIconButton.IconKind.LOCK, "Ekranı Kilitle");
+        PopoutIconButton lockBtn = new PopoutIconButton(PopoutIconButton.IconKind.LOCK, Lang.text("Ekranı Kilitle", "Lock screen"));
         lockBtn.addActionListener(e -> sendTouchOrWarn("ACTION|LOCK"));
 
         JPanel divider = new JPanel();
         divider.setBackground(Theme.BORDER);
         divider.setPreferredSize(new Dimension(1, 18));
 
-        popoutStartStopBtn = new PopoutIconButton(PopoutIconButton.IconKind.PLAY, "Yansıtmayı başlat");
+        popoutStartStopBtn = new PopoutIconButton(PopoutIconButton.IconKind.PLAY, Lang.text("Yansıtmayı başlat", "Start mirroring"));
         popoutStartStopBtn.addActionListener(e -> handleStartStopClicked());
 
-        popoutPinBtn = new PopoutIconButton(PopoutIconButton.IconKind.PIN, "Her Zaman Üstte");
+        popoutPinBtn = new PopoutIconButton(PopoutIconButton.IconKind.PIN, Lang.text("Her Zaman Üstte", "Always on top"));
         popoutPinBtn.addActionListener(e -> toggleAlwaysOnTop());
 
-        popoutQualityBtn = new PopoutIconButton(PopoutIconButton.IconKind.QUALITY, "Kalite ve Durum");
+        popoutQualityBtn = new PopoutIconButton(PopoutIconButton.IconKind.QUALITY, Lang.text("Kalite ve Durum", "Quality and status"));
         popoutQualityBtn.addActionListener(e -> showPopoutQualityMenu());
 
-        PopoutIconButton dockBackBtn = new PopoutIconButton(PopoutIconButton.IconKind.DOCK_BACK, "Ana pencereye al");
+        PopoutIconButton dockBackBtn = new PopoutIconButton(PopoutIconButton.IconKind.DOCK_BACK, Lang.text("Ana pencereye al", "Return to main window"));
         dockBackBtn.addActionListener(e -> dockBack());
 
         dock.add(backBtn);
@@ -695,8 +708,8 @@ public class ScreenMirrorView extends JPanel {
 
         String streamStatus = (streaming && streamWidth > 0 && streamHeight > 0)
                 ? String.format(Locale.US, "%dx%d · %d fps · AES-256", streamWidth, streamHeight, Math.max(1, currentFps))
-                : (pendingApproval ? "Telefondan onay bekleniyor" : "Hazır · AES-256 H.264");
-        String touchStatus = touchControlEnabled ? "Dokunma kontrolü açık" : "Sadece izleme";
+                : (pendingApproval ? Lang.text("Telefondan onay bekleniyor", "Waiting for phone approval") : Lang.text("Hazır · AES-256 H.264", "Ready · AES-256 H.264"));
+        String touchStatus = touchControlEnabled ? Lang.text("Dokunma kontrolü açık", "Touch control enabled") : Lang.text("Sadece izleme", "View only");
 
         JLabel statusHdr = new JLabel(streamStatus);
         statusHdr.setFont(Theme.FONT_SMALL_BOLD);
@@ -710,7 +723,7 @@ public class ScreenMirrorView extends JPanel {
         touchHdr.setBorder(new EmptyBorder(0, 8, 5, 8));
         touchHdr.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        stack.add(Karo.hero("Kalite", "", "screen"));
+        stack.add(Karo.hero(Lang.text("Kalite", "Quality"), "", "screen"));
         stack.add(statusHdr);
         stack.add(touchHdr);
         stack.add(buildMenuDivider());
@@ -782,9 +795,9 @@ public class ScreenMirrorView extends JPanel {
             popoutFrame.setTitle(String.format(Locale.US, "AgaBridge · %dx%d · %d fps",
                     streamWidth, streamHeight, Math.max(1, currentFps)));
         } else if (pendingApproval) {
-            popoutFrame.setTitle("AgaBridge · Onay Bekleniyor");
+            popoutFrame.setTitle(Lang.text("AgaBridge · Onay Bekleniyor", "AgaBridge · Waiting for approval"));
         } else {
-            popoutFrame.setTitle("AgaBridge — Telefon Ekranı");
+            popoutFrame.setTitle(Lang.text("AgaBridge — Telefon Ekranı", "AgaBridge — Phone screen"));
         }
     }
 
@@ -798,15 +811,15 @@ public class ScreenMirrorView extends JPanel {
 
     private void refreshUiState() {
         if (streaming) {
-            startStopBtn.setText("Durdur");
+            startStopBtn.setText(Lang.text("Durdur", "Stop"));
             startStopBtn.setColors(Theme.DANGER_HOVER, Theme.DANGER_HOVER.darker(), Theme.TEXT_PRIMARY);
             startStopBtn.setEnabled(true);
         } else if (pendingApproval) {
-            startStopBtn.setText("İsteği iptal et");
+            startStopBtn.setText(Lang.text("İsteği iptal et", "Cancel request"));
             startStopBtn.setColors(Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.WARNING);
             startStopBtn.setEnabled(true);
         } else {
-            startStopBtn.setText("Yansıtmayı başlat");
+            startStopBtn.setText(Lang.text("Yansıtmayı başlat", "Start mirroring"));
             startStopBtn.setColors(Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG);
             startStopBtn.setEnabled(connected && connectionMode != ConnectionMode.BLUETOOTH);
         }
@@ -831,53 +844,65 @@ public class ScreenMirrorView extends JPanel {
             streamBadge.setBackground(Theme.WARNING_BG);
             streamBadge.setBorderColor(Theme.WARNING);
             streamBadgeLabel.setForeground(Theme.WARNING);
-            streamBadgeLabel.setText("Onay bekleniyor");
+            streamBadgeLabel.setText(Lang.text("Onay bekleniyor", "Waiting for approval"));
         } else {
             streamBadge.setBackground(Theme.BG_INPUT);
             streamBadge.setBorderColor(Theme.BORDER_SUBTLE);
             streamBadgeLabel.setForeground(Theme.TEXT_SECONDARY);
-            streamBadgeLabel.setText("Hazır · AES-256 H.264");
+            streamBadgeLabel.setText(Lang.text("Hazır · AES-256 H.264", "Ready · AES-256 H.264"));
         }
 
         if (touchControlEnabled) {
             touchBadge.setBackground(Theme.SUCCESS_BG);
             touchBadge.setBorderColor(Theme.SUCCESS);
             touchBadgeLabel.setForeground(Theme.SUCCESS);
-            touchBadgeLabel.setText("Dokunma Açık");
+            touchBadgeLabel.setText(Lang.text("Dokunma Açık", "Touch enabled"));
         } else {
             touchBadge.setBackground(Theme.WARNING_BG);
             touchBadge.setBorderColor(Theme.WARNING);
             touchBadgeLabel.setForeground(Theme.WARNING);
-            touchBadgeLabel.setText("Yalnızca izleme");
+            touchBadgeLabel.setText(Lang.text("Yalnızca izleme", "View only"));
         }
 
-        popOutBtn.setText(poppedOut ? "Ana pencereye al" : "Ayrı pencerede aç");
+        popOutBtn.setText(poppedOut ? Lang.text("Ana pencereye al", "Return to main window") : Lang.text("Ayrı pencerede aç", "Open in separate window"));
 
         if (popoutStartStopBtn != null) {
             if (streaming) {
                 popoutStartStopBtn.setIconKind(PopoutIconButton.IconKind.STOP);
                 popoutStartStopBtn.setAccentState(Theme.DANGER, true);
-                popoutStartStopBtn.setToolTipText("Yansıtmayı Durdur");
+                popoutStartStopBtn.setToolTipText(Lang.text("Yansıtmayı Durdur", "Stop mirroring"));
                 popoutStartStopBtn.setEnabled(true);
             } else if (pendingApproval) {
                 popoutStartStopBtn.setIconKind(PopoutIconButton.IconKind.STOP);
                 popoutStartStopBtn.setAccentState(Theme.WARNING, true);
-                popoutStartStopBtn.setToolTipText("Onayı İptal Et");
+                popoutStartStopBtn.setToolTipText(Lang.text("Onayı İptal Et", "Cancel request"));
                 popoutStartStopBtn.setEnabled(true);
             } else {
                 popoutStartStopBtn.setIconKind(PopoutIconButton.IconKind.PLAY);
                 popoutStartStopBtn.setAccentState(Theme.ACCENT, true);
-                popoutStartStopBtn.setToolTipText("Yansıtmayı başlat");
+                popoutStartStopBtn.setToolTipText(Lang.text("Yansıtmayı başlat", "Start mirroring"));
                 popoutStartStopBtn.setEnabled(connected && connectionMode != ConnectionMode.BLUETOOTH);
             }
         }
         if (popoutPinBtn != null) {
             popoutPinBtn.setAccentState(alwaysOnTop ? Theme.ACCENT : null, alwaysOnTop);
-            popoutPinBtn.setToolTipText(alwaysOnTop ? "Üstte Sabit (Kapat)" : "Her Zaman Üstte Tut");
+            popoutPinBtn.setToolTipText(alwaysOnTop ? Lang.text("Üstte Sabit (Kapat)", "Always on top (disable)") : Lang.text("Her Zaman Üstte Tut", "Always on top"));
         }
         updatePopoutTitle();
 
         screenCanvas.repaint();
+    }
+
+    private static String remoteMessage(String message) {
+        // Screen sharing messages from older clients use Turkish on the wire.
+        return switch (message) {
+            case "Ekran paylaşımı izni verilmedi." -> Lang.text(message, "Screen sharing permission denied.");
+            case "Ekran yansıtma yalnızca Wi-Fi bağlantısında çalışır." -> Lang.text(message, "Mirroring requires Wi-Fi.");
+            case "Güvenli video kanalı hazırlanamadı." -> Lang.text(message, "Cannot open a secure video channel.");
+            case "Ekran paylaşımı isteği iptal edildi." -> Lang.text(message, "Screen sharing request canceled.");
+            case "Ekran yansıtma durduruldu." -> Lang.text(message, "Screen mirroring stopped.");
+            default -> message;
+        };
     }
 
     private void emitFeedback(String msg) {
@@ -992,7 +1017,7 @@ public class ScreenMirrorView extends JPanel {
                     if (!touchControlEnabled) {
                         dragNormPoints.clear();
                         repaint();
-                        emitFeedback("Dokunma kontrolü için telefondaki Ekran Yansıtma sayfasından Erişilebilirlik iznini açın.");
+                        emitFeedback(Lang.text("Dokunma kontrolü için telefondaki Ekran Yansıtma sayfasından Erişilebilirlik iznini açın.", "Enable accessibility on the Screen mirroring page on your phone."));
                         return;
                     }
 
@@ -1034,7 +1059,7 @@ public class ScreenMirrorView extends JPanel {
                     double nx = clampNorm((e.getX() - lastFitRect.x) / (double) Math.max(1, lastFitRect.width));
                     double ny = clampNorm((e.getY() - lastFitRect.y) / (double) Math.max(1, lastFitRect.height));
                     if (!touchControlEnabled) {
-                        emitFeedback("Dokunma kontrolü için telefondan Erişilebilirlik iznini açın.");
+                        emitFeedback(Lang.text("Dokunma kontrolü için telefondan Erişilebilirlik iznini açın.", "Enable accessibility on your phone to control it."));
                         return;
                     }
                     transport.sendScreenTouch(String.format(Locale.US, "SCROLL|%.4f|%.4f|%d", nx, ny, rot));
@@ -1196,23 +1221,23 @@ public class ScreenMirrorView extends JPanel {
             String titleText;
             String subText;
             if (!connected) {
-                titleText = "Telefon bağlı değil";
-                subText = "Yansıtmak için telefonunu Wi-Fi üzerinden bağla.";
+                titleText = Lang.text("Telefon bağlı değil", "Phone disconnected");
+                subText = Lang.text("Yansıtmak için telefonunu Wi-Fi üzerinden bağla.", "Connect your phone over Wi-Fi for mirroring.");
             } else if (connectionMode == ConnectionMode.BLUETOOTH) {
-                titleText = "Wi-Fi Bağlantısı Gerekli";
-                subText = "Yansıtma için Wi-Fi bağlantısına geç.";
+                titleText = Lang.text("Wi-Fi Bağlantısı Gerekli", "Wi-Fi required");
+                subText = Lang.text("Yansıtma için Wi-Fi bağlantısına geç.", "Switch to Wi-Fi to mirror your screen.");
             } else if (Boolean.FALSE.equals(cachedFfmpegAvailable)) {
-                titleText = "ffmpeg Bulunamadı";
+                titleText = Lang.text("ffmpeg Bulunamadı", "ffmpeg not found");
                 boolean win = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
                 subText = win
-                        ? "H.264 video çözümü için Windows'ta ffmpeg kurun: winget install Gyan.FFmpeg"
-                        : "H.264 video çözümü için sistemde ffmpeg paketi kurulu olmalıdır.";
+                        ? Lang.text("H.264 video çözümü için Windows'ta ffmpeg kurun: winget install Gyan.FFmpeg", "Install ffmpeg for H.264 decoding on Windows with winget install Gyan.FFmpeg")
+                        : Lang.text("H.264 video çözümü için sistemde ffmpeg paketi kurulu olmalıdır.", "Install ffmpeg to decode H.264 video.");
             } else if (pendingApproval) {
-                titleText = "Onay Bekleniyor";
-                subText = "Telefonda açılan 'Ekran kaydı / yayın' penceresinde izin verin.";
+                titleText = Lang.text("Onay Bekleniyor", "Waiting for approval");
+                subText = Lang.text("Telefonda açılan 'Ekran kaydı / yayın' penceresinde izin verin.", "Accept the screen recording prompt on your phone.");
             } else {
-                titleText = "Telefon Ekranı Hazır";
-                subText = "Görüntü kalitesini seç ve yansıtmayı başlat.";
+                titleText = Lang.text("Telefon Ekranı Hazır", "Phone screen ready");
+                subText = Lang.text("Görüntü kalitesini seç ve yansıtmayı başlat.", "Select quality and start mirroring.");
             }
 
             int maxTextW = Math.max(100, Math.min(440, pw - 28));

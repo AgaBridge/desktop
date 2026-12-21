@@ -80,7 +80,7 @@ public class Main {
 
         InstanceCoordinator coordinator = new InstanceCoordinator();
         if (!coordinator.prepareForServiceStartup()) {
-            System.out.println("[AgaBridge Service] Halihazırda çalışan bir AgaBridge örneği var; çıkılıyor.");
+            System.out.println(Language.text("[AgaBridge Service] Halihazırda çalışan bir AgaBridge örneği var; çıkılıyor.", "[AgaBridge Service] Another instance is already running. Exiting."));
             return;
         }
 
@@ -108,7 +108,7 @@ public class Main {
         IncomingFileReceiver incomingFileReceiver = new IncomingFileReceiver(new IncomingFileReceiver.Listener() {
             @Override
             public void onTransferStarted(String fileName, long expectedBytes) {
-                System.out.println("[AgaBridge Service] Dosya alınıyor: " + fileName);
+                System.out.println(Language.text("[AgaBridge Service] Dosya alınıyor: ", "[AgaBridge Service] Receiving file: ") + fileName);
             }
 
             @Override
@@ -117,11 +117,11 @@ public class Main {
                     transferHistory.append(new TransferHistoryStore.Entry(fileName, finalBytes, Direction.INCOMING,
                             success ? "Tamamlandı" : "Başarısız", System.currentTimeMillis(), success ? savedPath : null));
                 } catch (java.io.IOException ex) {
-                    System.err.println("[AgaBridge Service] Aktarım geçmişi kaydedilemedi: " + ex.getMessage());
+                    System.err.println(Language.text("[AgaBridge Service] Aktarım geçmişi kaydedilemedi: ", "[AgaBridge Service] Could not save transfer history: ") + ex.getMessage());
                 }
                 System.out.println(success
-                        ? "[AgaBridge Service] Dosya kaydedildi: " + savedPath
-                        : "[AgaBridge Service] Dosya kaydedilemedi: " + fileName);
+                        ? Language.text("[AgaBridge Service] Dosya kaydedildi: ", "[AgaBridge Service] File saved: ") + savedPath
+                        : Language.text("[AgaBridge Service] Dosya kaydedilemedi: ", "[AgaBridge Service] Could not save file: ") + fileName);
             }
 
             @Override
@@ -191,7 +191,7 @@ public class Main {
         };
 
         coordinator.start(InstanceCoordinator.Mode.SERVICE, null, () -> {
-            System.out.println("[AgaBridge Service] Masaüstü arayüzü açıldığı için portlar devrediliyor.");
+            System.out.println(Language.text("[AgaBridge Service] Masaüstü arayüzü açıldığı için portlar devrediliyor.", "[AgaBridge Service] Handing ports over to the desktop app."));
             shutdownAll.run();
         });
 

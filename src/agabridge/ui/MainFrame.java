@@ -83,8 +83,8 @@ public class MainFrame extends JFrame {
     private static final String[] PAGES = {PAGE_HOME, PAGE_CLIPBOARD, PAGE_FILES, PAGE_NOTIFICATIONS,
             PAGE_SCREEN, PAGE_MOUSE, PAGE_GAMEPAD, PAGE_SETTINGS};
 
-    private static final String[] PAGE_TITLES = {"Ana sayfa", "Pano", "Dosyalar", "Bildirimler",
-            "Ekran yansıtma", "Uzak fare", "Oyun kolu", "Ayarlar"};
+    private static final String[] PAGE_TITLES = {Lang.text("Ana sayfa", "Home"), Lang.text("Pano", "Clipboard"), Lang.text("Dosyalar", "Files"), Lang.text("Bildirimler", "Notifications"),
+            Lang.text("Ekran yansıtma", "Screen mirroring"), Lang.text("Uzak fare", "Remote mouse"), Lang.text("Oyun kolu", "Gamepad"), Lang.text("Ayarlar", "Settings")};
 
     private final SettingsStore settingsStore;
     private final ClipboardService clipboardService;
@@ -107,7 +107,7 @@ public class MainFrame extends JFrame {
     private void showBattery(int percent) {
         homeView.setBattery(percent);
         if (connectedSummary == null) return;
-        statusTextLabel.setText(connectedSummary + (percent < 0 ? "  ·  Bağlı" : "  ·  Pil %" + percent));
+        statusTextLabel.setText(connectedSummary + (percent < 0 ? Lang.text("  ·  Bağlı", "  ·  Connected") : (Lang.english() ? "  ·  Battery " + percent + "%" : "  ·  Pil %" + percent)));
         updateResponsiveChrome();
     }
 
@@ -163,6 +163,7 @@ public class MainFrame extends JFrame {
         setLocationRelativeTo(null);
         setBackground(Theme.BG_SHELL);
         setIconImages(AppLogo.createWindowIcons());
+        AppLogo.refreshLauncher();
 
         this.settingsStore = new SettingsStore();
         this.currentSettings = settingsStore.load();
@@ -265,7 +266,7 @@ public class MainFrame extends JFrame {
             }
         });
         brandButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        brandButton.setToolTipText("Ana sayfa  ·  Ctrl+1");
+        brandButton.setToolTipText(Lang.text("Ana sayfa  ·  Ctrl+1", "Home  ·  Ctrl+1"));
         brandButton.addActionListener(e -> switchPage(PAGE_HOME));
         left.add(brandButton);
         pageTitleLabel = Karo.label("", Theme.FONT_SECTION, Theme.TEXT_SECONDARY);
@@ -279,15 +280,15 @@ public class MainFrame extends JFrame {
         controls.add(latencyPill);
         statusPill = new RoundedPanel(18, Theme.BG_CARD, null, new FlowLayout(FlowLayout.CENTER, 8, 6));
         statusDotLabel = Karo.label("●", Theme.FONT_SMALL, Theme.ACCENT);
-        statusTextLabel = Karo.label("Bağlantı bekleniyor", Theme.FONT_SMALL, Theme.TEXT_SECONDARY);
+        statusTextLabel = Karo.label(Lang.text("Bağlantı bekleniyor", "Waiting for connection"), Theme.FONT_SMALL, Theme.TEXT_SECONDARY);
         statusPill.add(statusDotLabel);
         statusPill.add(statusTextLabel);
         controls.add(statusPill);
-        topDisconnectBtn = chromeButton("Bağlantıyı kes", "Bağlantıyı kes", this::confirmAndDisconnect);
+        topDisconnectBtn = chromeButton(Lang.text("Bağlantıyı kes", "Disconnect"), Lang.text("Bağlantıyı kes", "Disconnect"), this::confirmAndDisconnect);
         topDisconnectBtn.setColors(Theme.DANGER_BG, Theme.BG_CARD_ALT, Theme.DANGER);
         topDisconnectBtn.setVisible(false);
         controls.add(topDisconnectBtn);
-        pagesButton = chromeButton("", "Sayfalar  ·  Ctrl+B", this::showPages);
+        pagesButton = chromeButton("", Lang.text("Sayfalar  ·  Ctrl+B", "Pages  ·  Ctrl+B"), this::showPages);
         pagesButton.setIcon(new javax.swing.Icon() {
             public int getIconWidth() { return 18; }
             public int getIconHeight() { return 18; }
@@ -299,21 +300,21 @@ public class MainFrame extends JFrame {
                 g.dispose();
             }
         });
-        pagesButton.getAccessibleContext().setAccessibleName("Sayfalar");
+        pagesButton.getAccessibleContext().setAccessibleName(Lang.text("Sayfalar", "Pages"));
         controls.add(pagesButton);
-        viewMenuBtn = chromeButton("•••", "Görünüm ve komutlar", this::showViewMenu);
+        viewMenuBtn = chromeButton("•••", Lang.text("Görünüm ve komutlar", "View and commands"), this::showViewMenu);
         controls.add(viewMenuBtn);
         controls.add(Box.createHorizontalStrut(5));
 
-        WindowControlButton minBtn = new WindowControlButton(WindowControlButton.Kind.MINIMIZE, "Simge Durumuna Küçült");
+        WindowControlButton minBtn = new WindowControlButton(WindowControlButton.Kind.MINIMIZE, Lang.text("Simge Durumuna Küçült", "Minimize"));
         minBtn.addActionListener(e -> setExtendedState(getExtendedState() | JFrame.ICONIFIED));
 
-        maximizeBtn = new WindowControlButton(WindowControlButton.Kind.MAXIMIZE, "Büyüt / Küçült");
+        maximizeBtn = new WindowControlButton(WindowControlButton.Kind.MAXIMIZE, Lang.text("Büyüt / Küçült", "Maximize / restore"));
         maximizeBtn.addActionListener(e -> toggleMaximizeRestore());
 
         WindowControlButton closeBtn = new WindowControlButton(
                 WindowControlButton.Kind.CLOSE,
-                trayActive ? "Tepsiye Gizle" : "Kapat"
+                trayActive ? Lang.text("Tepsiye Gizle", "Hide in tray") : Lang.text("Kapat", "Close")
         );
         closeBtn.addActionListener(e -> handleWindowCloseAction());
 
@@ -405,7 +406,7 @@ public class MainFrame extends JFrame {
     private void handleWindowCloseAction() {
         if (trayActive) {
             setVisible(false);
-            setFeedback("Uygulama sistem tepsisinde arka planda çalışmaya devam ediyor.");
+            setFeedback(Lang.text("Uygulama sistem tepsisinde arka planda çalışmaya devam ediyor.", "AgaBridge is still running in the system tray."));
         } else {
             shutdownAndExit();
         }
@@ -494,6 +495,10 @@ public class MainFrame extends JFrame {
         );
 
         settingsView = new SettingsView(currentSettings, this::handleSaveSettings, this::setFeedback, () -> {
+            List<java.awt.Image> icons = AppLogo.createWindowIcons();
+            setIconImages(icons);
+            screenMirrorView.refreshIcons(icons);
+            AppLogo.refreshLauncher();
             if (trayBridge != null) trayBridge.refreshAccentIcon();
         });
 
@@ -630,7 +635,7 @@ public class MainFrame extends JFrame {
             public void windowClosing(WindowEvent e) {
                 if (trayActive) {
                     setVisible(false);
-                    setFeedback("Uygulama sistem tepsisinde arka planda çalışmaya devam ediyor.");
+                    setFeedback(Lang.text("Uygulama sistem tepsisinde arka planda çalışmaya devam ediyor.", "AgaBridge is still running in the system tray."));
                 } else {
                     shutdownAndExit();
                 }
@@ -709,6 +714,27 @@ public class MainFrame extends JFrame {
         });
     }
 
+    void refreshLanguage() {
+        // Keep live services, in-flight transfers, edits and the selected page intact.
+        Lang.refresh(rootPanel);
+        java.util.Arrays.setAll(PAGE_TITLES, i -> Lang.current(PAGE_TITLES[i]));
+        int index = java.util.Arrays.asList(PAGES).indexOf(contentPanel.currentPage());
+        pageTitleLabel.setText(index <= 0 ? "" : " /   " + PAGE_TITLES[index]);
+        feedbackBox.setVisible(false);
+        if (trayBridge != null) trayBridge.refreshLanguage();
+        refreshHistoryViews();
+        notificationsView.renderItems(notificationHistory);
+        homeView.updatePhoneNotifications(notificationHistory);
+        homeView.setUnread(unread);
+        filesView.refreshOnZoom();
+        screenMirrorView.refreshLanguage();
+        remoteMouseView.refreshStateLabels();
+        remoteGamepadView.refreshStateLabels();
+        refreshConnectionLabels(transport.getState());
+        rootPanel.revalidate();
+        rootPanel.repaint();
+    }
+
     private void switchPage(String page) {
         contentPanel.select(page);
         if (PAGE_NOTIFICATIONS.equals(page)) {
@@ -725,6 +751,11 @@ public class MainFrame extends JFrame {
         // EDT invokeLater siralama kaymalarina karsi her zaman en guncel transport durumunu esas al.
         ConnectionState latest = transport.getState();
         ConnectionState state = latest != null ? latest : incomingState;
+        refreshConnectionLabels(state);
+        updateConnectionServices(state);
+    }
+
+    private void refreshConnectionLabels(ConnectionState state) {
         String listenError = transport.getListenError();
         boolean hasListenError = !state.connected() && listenError != null && !listenError.isBlank();
 
@@ -745,17 +776,17 @@ public class MainFrame extends JFrame {
         } else if (hasListenError) {
             statusDotLabel.setForeground(Theme.DANGER);
             statusTextLabel.setForeground(Theme.DANGER);
-            statusTextLabel.setText("Sunucu başlatılamadı");
+            statusTextLabel.setText(Lang.text("Sunucu başlatılamadı", "Could not start server"));
             topDisconnectBtn.setVisible(false);
         } else {
             statusDotLabel.setForeground(Theme.WARNING);
             statusTextLabel.setForeground(Theme.TEXT_SECONDARY);
-            statusTextLabel.setText("Bağlantı bekleniyor");
+            statusTextLabel.setText(Lang.text("Bağlantı bekleniyor", "Waiting for connection"));
             topDisconnectBtn.setVisible(false);
         }
 
         String summary = state.connected() ? state.connectedDeviceName() : statusTextLabel.getText();
-        statusPill.setToolTipText(state.connected() ? summary + " · " + state.mode().getLabel() + " · AES-256" : summary);
+        statusPill.setToolTipText(state.connected() ? summary + " · " + Lang.text(state.mode().getLabel(), state.mode() == agabridge.model.ConnectionMode.QR_WIFI ? "Local network" : "Bluetooth") + " · AES-256" : summary);
         statusTextLabel.setToolTipText(statusPill.getToolTipText());
         updateResponsiveChrome();
 
@@ -766,15 +797,16 @@ public class MainFrame extends JFrame {
         );
         homeView.renderConnectionState(state, hasListenError ? listenError : "");
 
-        // 2. Yan servisler ve ilk baglanti senkronizasyonu.
+        if (trayBridge != null) {
+            String title = state.connected() ? Lang.text("Bağlı: ", "Connected: ") + state.connectedDeviceName()
+                    : hasListenError ? Lang.text("Port hatası", "Port error") : statusTextLabel.getText();
+            trayBridge.setToolTip("AgaBridge — " + title);
+            trayBridge.setConnectionStatus(state.connected(), title);
+        }
+    }
+
+    private void updateConnectionServices(ConnectionState state) {
         if (state.connected()) {
-            try {
-                if (trayBridge != null) {
-                    trayBridge.setToolTip("AgaBridge — Bağlı: " + state.connectedDeviceName());
-                    trayBridge.setConnectionStatus(true, "Bağlı: " + state.connectedDeviceName());
-                }
-            } catch (Exception ignored) {
-            }
             try {
                 desktopMediaService.pushCurrentStateNow();
             } catch (Exception ignored) {
@@ -814,13 +846,6 @@ public class MainFrame extends JFrame {
             }
             remoteGamepadView.updateLatency(-1, currentSettings.showLatency());
             homeView.setLatency(-1, currentSettings.showLatency());
-            try {
-                if (trayBridge != null) {
-                    trayBridge.setToolTip(hasListenError ? "AgaBridge — Port hatası" : "AgaBridge — Bağlantı bekleniyor");
-                    trayBridge.setConnectionStatus(false, hasListenError ? "Port hatası" : "Bağlantı bekleniyor");
-                }
-            } catch (Exception ignored) {
-            }
             try {
                 screenMirrorView.onDisconnected();
             } catch (Exception ignored) {
@@ -877,7 +902,7 @@ public class MainFrame extends JFrame {
             }
         }
         if (syncedCount > 0) {
-            setFeedback("Bağlantı kuruldu; bekleyen " + syncedCount + " pano öğesi saat sırasıyla gönderildi.");
+            setFeedback(Lang.text("Bağlantı kuruldu; bekleyen ", "Connected. Sent ") + syncedCount + Lang.text(" pano öğesi saat sırasıyla gönderildi.", " clipboard items in chronological order."));
         }
     }
 
@@ -902,9 +927,9 @@ public class MainFrame extends JFrame {
             clipboardService.addItem(message.payload(), Source.PHONE, message.timestampEpochMs(), true);
             try {
                 clipboardService.writeSystemText(message.payload());
-                setFeedback(message.senderDevice() + " cihazından gelen metin masaüstü panosuna kopyalandı.");
+                setFeedback(message.senderDevice() + Lang.text(" cihazından gelen metin masaüstü panosuna kopyalandı.", " sent text to the desktop clipboard."));
             } catch (Exception ex) {
-                setFeedback(message.senderDevice() + " cihazından pano verisi alındı.");
+                setFeedback(message.senderDevice() + Lang.text(" cihazından pano verisi alındı.", " sent clipboard data."));
             }
         } else if (message.type() == SyncMessage.Type.NOTIFICATION) {
             DesktopNotificationService.ParsedNotification parsed = currentSettings.notifyOnReceive()
@@ -1043,7 +1068,7 @@ public class MainFrame extends JFrame {
         if (homeView != null) {
             homeView.updatePhoneNotifications(java.util.Collections.emptyList());
         }
-        setFeedback("Bildirim geçmişi temizlendi.");
+        setFeedback(Lang.text("Bildirim geçmişi temizlendi.", "Notification history cleared."));
     }
 
     private void handleSaveSettings(AppSettings updated) {
@@ -1070,45 +1095,45 @@ public class MainFrame extends JFrame {
         transport.updateSettings(updated);
         try {
             settingsStore.save(updated);
-            setFeedback("Ayarlar diske kaydedildi (" + updated.deviceName() + ", port " + updated.port() + ").");
+            setFeedback(Lang.text("Ayarlar diske kaydedildi (", "Settings saved (") + updated.deviceName() + ", port " + updated.port() + ").");
         } catch (IOException ex) {
-            setFeedback("Ayarlar uygulandı ancak dosyaya yazılamadı: " + ex.getMessage());
+            setFeedback(Lang.text("Ayarlar uygulandı ancak dosyaya yazılamadı: ", "Settings applied but could not be saved: ") + ex.getMessage());
         }
     }
 
     private void deleteClipboardItem(int index) {
         if (clipboardService.deleteAt(index)) {
-            setFeedback("Seçili pano öğesi silindi.");
+            setFeedback(Lang.text("Seçili pano öğesi silindi.", "Clipboard item deleted."));
         }
     }
 
     private void clearHistory() {
         clipboardService.clear();
-        setFeedback("Tüm pano geçmişi temizlendi.");
+        setFeedback(Lang.text("Tüm pano geçmişi temizlendi.", "Clipboard history cleared."));
     }
 
     private void pullSystemClipboard(JTextArea targetArea) {
         try {
             clipboardService.readSystemText().ifPresentOrElse(text -> {
                 targetArea.setText(text);
-                setFeedback("Sistem panosundaki metin çekildi.");
-            }, () -> setFeedback("Sistem panosunda okunabilir metin bulunamadı."));
+                setFeedback(Lang.text("Sistem panosundaki metin çekildi.", "Text retrieved from clipboard."));
+            }, () -> setFeedback(Lang.text("Sistem panosunda okunabilir metin bulunamadı.", "No readable text on the clipboard.")));
         } catch (Exception ex) {
-            setFeedback("Sistem panosuna erişilemedi: " + ex.getMessage());
+            setFeedback(Lang.text("Sistem panosuna erişilemedi: ", "Cannot access clipboard: ") + ex.getMessage());
         }
     }
 
     private void copyToSystemClipboard(String text) {
         try {
             clipboardService.writeSystemText(text);
-            setFeedback("Metin masaüstü panosuna kopyalandı.");
+            setFeedback(Lang.text("Metin masaüstü panosuna kopyalandı.", "Copied to desktop clipboard."));
         } catch (Exception ex) {
-            setFeedback("Panoya kopyalanamadı: " + ex.getMessage());
+            setFeedback(Lang.text("Panoya kopyalanamadı: ", "Could not copy: ") + ex.getMessage());
         }
     }
 
     private void confirmAndDisconnect() {
-        JDialog dialog = new JDialog(this, "Bağlantıyı Kes", true);
+        JDialog dialog = new JDialog(this, Lang.text("Bağlantıyı Kes", "Disconnect"), true);
         dialog.setUndecorated(true);
         dialog.setBackground(Theme.BG_WORKSPACE);
 
@@ -1119,17 +1144,17 @@ public class MainFrame extends JFrame {
                 new EmptyBorder(18, 22, 18, 22)
         ));
 
-        JLabel message = new JLabel("Tekrar bağlanmak için telefonunu kullanman gerekecek.");
+        JLabel message = new JLabel(Lang.text("Tekrar bağlanmak için telefonunu kullanman gerekecek.", "Use your phone to reconnect."));
         message.setFont(Theme.FONT_BODY);
         message.setForeground(Theme.TEXT_SECONDARY);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
 
-        StyledButton cancelBtn = new StyledButton("İptal", Theme.BG_CARD, Theme.BG_CARD_ALT, Theme.TEXT_PRIMARY, 10, Theme.FONT_BODY_BOLD);
+        StyledButton cancelBtn = new StyledButton(Lang.text("İptal", "Cancel"), Theme.BG_CARD, Theme.BG_CARD_ALT, Theme.TEXT_PRIMARY, 10, Theme.FONT_BODY_BOLD);
         cancelBtn.addActionListener(e -> dialog.dispose());
 
-        StyledButton confirmBtn = new StyledButton("Bağlantıyı kes", Theme.DANGER_HOVER, Theme.DANGER_HOVER.darker(), Theme.TEXT_PRIMARY, 10, Theme.FONT_BODY_BOLD);
+        StyledButton confirmBtn = new StyledButton(Lang.text("Bağlantıyı kes", "Disconnect"), Theme.DANGER_HOVER, Theme.DANGER_HOVER.darker(), Theme.TEXT_PRIMARY, 10, Theme.FONT_BODY_BOLD);
         confirmBtn.addActionListener(e -> {
             dialog.dispose();
             transport.disconnect();
@@ -1138,7 +1163,7 @@ public class MainFrame extends JFrame {
         actions.add(cancelBtn);
         actions.add(confirmBtn);
 
-        root.add(Karo.hero("Bağlantıyı kes", "Telefonunla veri paylaşımı duracak.", "pair"), BorderLayout.NORTH);
+        root.add(Karo.hero(Lang.text("Bağlantıyı kes", "Disconnect"), Lang.text("Telefonunla veri paylaşımı duracak.", "Sharing with your phone will stop."), "pair"), BorderLayout.NORTH);
         root.add(message, BorderLayout.CENTER);
         root.add(actions, BorderLayout.SOUTH);
 
@@ -1453,14 +1478,14 @@ public class MainFrame extends JFrame {
         try {
             clipboardService.readSystemText().ifPresentOrElse(text -> {
                 if (text.isBlank()) {
-                    setFeedback("Masaüstü panosu boş.");
+                    setFeedback(Lang.text("Masaüstü panosu boş.", "Desktop clipboard is empty."));
                     return;
                 }
                 handleSendFromDesktop(text);
-                setFeedback("Masaüstü panosu gönderildi.");
-            }, () -> setFeedback("Masaüstü panosunda metin bulunamadı."));
+                setFeedback(Lang.text("Masaüstü panosu gönderildi.", "Desktop clipboard sent."));
+            }, () -> setFeedback(Lang.text("Masaüstü panosunda metin bulunamadı.", "No text on desktop clipboard.")));
         } catch (Exception ex) {
-            setFeedback("Pano okunamadı: " + ex.getMessage());
+            setFeedback(Lang.text("Pano okunamadı: ", "Cannot read clipboard: ") + ex.getMessage());
         }
     }
 
@@ -1493,7 +1518,7 @@ public class MainFrame extends JFrame {
         if (persist) {
             this.currentSettings = currentSettings.withUiZoomPercent(clamped);
             settingsView.applySettings(currentSettings);
-            persistUiPreference("Görünüm ölçeği: %" + clamped);
+            persistUiPreference(Lang.text("Görünüm ölçeği: %", "Zoom: %") + clamped);
         }
     }
 
@@ -1511,7 +1536,7 @@ public class MainFrame extends JFrame {
         statusTextLabel.setPreferredSize(null);
         Dimension d = statusTextLabel.getPreferredSize();
         if (d.width > maxWidth) statusTextLabel.setPreferredSize(new Dimension(maxWidth, d.height));
-        topDisconnectBtn.setText(compact ? "Kes" : "Bağlantıyı kes");
+        topDisconnectBtn.setText(compact ? Lang.text("Kes", "Disconnect") : Lang.text("Bağlantıyı kes", "Disconnect"));
         positionFeedback();
         updateLatencyPillVisibility();
     }
@@ -1565,7 +1590,7 @@ public class MainFrame extends JFrame {
         if (persist) {
             this.currentSettings = currentSettings.withAlwaysOnTop(enabled);
             settingsView.applySettings(currentSettings);
-            persistUiPreference(enabled ? "Pencere her zaman üstte sabitlendi." : "Her zaman üstte sabitlemesi kapatıldı.");
+            persistUiPreference(enabled ? Lang.text("Pencere her zaman üstte sabitlendi.", "Always on top enabled.") : Lang.text("Her zaman üstte sabitlemesi kapatıldı.", "Always on top disabled."));
         }
     }
 
@@ -1599,34 +1624,34 @@ public class MainFrame extends JFrame {
         stack.setBackground(Theme.BG_CARD);
         stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
 
-        stack.add(Karo.hero("Görünüm", "", "tune"));
-        stack.add(new PopupRow("Yakınlaştır  (%" + currentZoomPercent + ")", "Ctrl +", false, false, () -> {
+        stack.add(Karo.hero(Lang.text("Görünüm", "View"), "", "tune"));
+        stack.add(new PopupRow(Lang.text("Yakınlaştır  (%", "Zoom in  (%") + currentZoomPercent + ")", "Ctrl +", false, false, () -> {
             popup.setVisible(false);
             adjustZoom(UiZoom.STEP_PERCENT);
         }));
-        stack.add(new PopupRow("Uzaklaştır", "Ctrl -", false, false, () -> {
+        stack.add(new PopupRow(Lang.text("Uzaklaştır", "Zoom out"), "Ctrl -", false, false, () -> {
             popup.setVisible(false);
             adjustZoom(-UiZoom.STEP_PERCENT);
         }));
-        stack.add(new PopupRow("Varsayılan Boyut (%100)", "Ctrl 0", false, false, () -> {
+        stack.add(new PopupRow(Lang.text("Varsayılan Boyut (%100)", "Default size (100%)"), "Ctrl 0", false, false, () -> {
             popup.setVisible(false);
             applyZoomPercent(100, true);
         }));
 
         stack.add(buildPopupSeparator());
 
-        stack.add(new PopupRow("Sayfalar", "Ctrl+B", false, false, () -> {
+        stack.add(new PopupRow(Lang.text("Sayfalar", "Pages"), "Ctrl+B", false, false, () -> {
             popup.setVisible(false);
             showPages();
         }));
-        stack.add(new PopupRow("Her Zaman Üstte", "Ctrl+T", true, alwaysOnTopPref, () -> {
+        stack.add(new PopupRow(Lang.text("Her Zaman Üstte", "Always on top"), "Ctrl+T", true, alwaysOnTopPref, () -> {
             popup.setVisible(false);
             toggleAlwaysOnTopPref();
         }));
 
         stack.add(buildPopupSeparator());
 
-        stack.add(new PopupRow("Komut Paleti...", "Ctrl+K", false, false, () -> {
+        stack.add(new PopupRow(Lang.text("Komut Paleti...", "Command palette..."), "Ctrl+K", false, false, () -> {
             popup.setVisible(false);
             openCommandPalette();
         }));
@@ -1655,19 +1680,19 @@ public class MainFrame extends JFrame {
         for (int i = 0; i < PAGES.length; i++) {
             String page = PAGES[i];
             String shortcut = PAGE_SETTINGS.equals(page) ? "Ctrl+8 / Ctrl+," : "Ctrl+" + (i + 1);
-            items.add(new ActionItem(PAGE_TITLES[i], "Sayfa", shortcut, () -> switchPage(page)));
+            items.add(new ActionItem(PAGE_TITLES[i], Lang.text("Sayfa", "Page"), shortcut, () -> switchPage(page)));
         }
 
-        items.add(new ActionItem("Görünümü Yakınlaştır (+%10)", "Görünüm", "Ctrl++", () -> adjustZoom(UiZoom.STEP_PERCENT)));
-        items.add(new ActionItem("Görünümü Uzaklaştır (-%10)", "Görünüm", "Ctrl+-", () -> adjustZoom(-UiZoom.STEP_PERCENT)));
-        items.add(new ActionItem("Görünüm Varsayılan (%100)", "Görünüm", "Ctrl+0", () -> applyZoomPercent(100, true)));
-        items.add(new ActionItem("Sayfalar", "Görünüm", "Ctrl+B", this::showPages));
-        items.add(new ActionItem(alwaysOnTopPref ? "Her Zaman Üstte: Kapat" : "Her Zaman Üstte: Aç", "Pencere", "Ctrl+T", this::toggleAlwaysOnTopPref));
+        items.add(new ActionItem(Lang.text("Görünümü Yakınlaştır (+%10)", "Zoom in (+10%)"), Lang.text("Görünüm", "View"), "Ctrl++", () -> adjustZoom(UiZoom.STEP_PERCENT)));
+        items.add(new ActionItem(Lang.text("Görünümü Uzaklaştır (-%10)", "Zoom out (-10%)"), Lang.text("Görünüm", "View"), "Ctrl+-", () -> adjustZoom(-UiZoom.STEP_PERCENT)));
+        items.add(new ActionItem(Lang.text("Görünüm Varsayılan (%100)", "Default zoom (100%)"), Lang.text("Görünüm", "View"), "Ctrl+0", () -> applyZoomPercent(100, true)));
+        items.add(new ActionItem(Lang.text("Sayfalar", "Pages"), Lang.text("Görünüm", "View"), "Ctrl+B", this::showPages));
+        items.add(new ActionItem(alwaysOnTopPref ? Lang.text("Her Zaman Üstte: Kapat", "Always on top: Off") : Lang.text("Her Zaman Üstte: Aç", "Always on top: On"), Lang.text("Pencere", "Window"), "Ctrl+T", this::toggleAlwaysOnTopPref));
 
-        items.add(new ActionItem("Masaüstü Panosunu Gönder", "Aksiyon", "", this::sendCurrentDesktopClipboard));
-        items.add(new ActionItem("Yeni QR / Eşleştirme Kodu Oluştur", "Bağlantı", "", transport::regeneratePairing));
+        items.add(new ActionItem(Lang.text("Masaüstü Panosunu Gönder", "Send desktop clipboard"), Lang.text("Aksiyon", "Action"), "", this::sendCurrentDesktopClipboard));
+        items.add(new ActionItem(Lang.text("Yeni QR / Eşleştirme Kodu Oluştur", "Generate new QR / pairing code"), Lang.text("Bağlantı", "Connection"), "", transport::regeneratePairing));
         if (transport.getState().connected()) {
-            items.add(new ActionItem("Aktif Bağlantıyı Kes", "Bağlantı", "", this::confirmAndDisconnect));
+            items.add(new ActionItem(Lang.text("Aktif Bağlantıyı Kes", "Disconnect device"), Lang.text("Bağlantı", "Connection"), "", this::confirmAndDisconnect));
         }
 
         CommandPaletteDialog.showPalette(this, items);

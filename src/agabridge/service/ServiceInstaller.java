@@ -1,5 +1,7 @@
 package agabridge.service;
 
+import agabridge.Language;
+
 import agabridge.protocol.ProtocolConstants;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -70,7 +72,7 @@ public final class ServiceInstaller {
      */
     public static Result configureWindowsFirewall(int tcpPort) {
         if (!isWindows()) {
-            return new Result(true, "Bu işlem yalnızca Windows için gereklidir.");
+            return new Result(true, Language.text("Bu işlem yalnızca Windows için gereklidir.", "This action is only required on Windows."));
         }
         int safeTcp = (tcpPort >= 1024 && tcpPort <= 65535) ? tcpPort : ProtocolConstants.DEFAULT_PORT;
         int safeUdp = ProtocolConstants.DISCOVERY_PORT;
@@ -103,18 +105,18 @@ public final class ServiceInstaller {
             String out = readAllOutput(proc, StandardCharsets.UTF_8);
             if (!proc.waitFor(30, TimeUnit.SECONDS)) {
                 proc.destroyForcibly();
-                return new Result(false, "Güvenlik duvarı işlemi zaman aşımına uğradı.");
+                return new Result(false, Language.text("Güvenlik duvarı işlemi zaman aşımına uğradı.", "Firewall operation timed out."));
             }
             int code = proc.exitValue();
             if (code == 0) {
-                return new Result(true, "Windows Güvenlik Duvarı izni eklendi (TCP " + safeTcp + ", UDP " + safeUdp + ").");
+                return new Result(true, Language.text("Windows Güvenlik Duvarı izni eklendi (TCP ", "Windows Firewall access granted (TCP ") + safeTcp + ", UDP " + safeUdp + ").");
             }
             if (code == 1223 || out.toLowerCase(Locale.ROOT).contains("canceled") || out.toLowerCase(Locale.ROOT).contains("iptal")) {
-                return new Result(false, "İşlem iptal edildi (yönetici izni verilmedi).");
+                return new Result(false, Language.text("İşlem iptal edildi (yönetici izni verilmedi).", "Canceled. Administrator permission was denied."));
             }
-            return new Result(false, "Güvenlik duvarı kuralı eklenemedi (kod " + code + ").");
+            return new Result(false, Language.text("Güvenlik duvarı kuralı eklenemedi (kod ", "Cannot add firewall rule (code ") + code + ").");
         } catch (Exception ex) {
-            return new Result(false, "Güvenlik duvarı ayarlanamadı: " + ex.getMessage());
+            return new Result(false, Language.text("Güvenlik duvarı ayarlanamadı: ", "Cannot configure firewall: ") + ex.getMessage());
         }
     }
 
@@ -134,11 +136,11 @@ public final class ServiceInstaller {
             String out = readAllOutput(proc, Charset.defaultCharset());
             if (proc.waitFor(10, TimeUnit.SECONDS) && proc.exitValue() == 0) {
                 deleteLegacyWindowsVbsQuietly();
-                return new Result(true, "AgaBridge Windows açılışında sistem tepsisinde başlayacak şekilde ayarlandı.");
+                return new Result(true, Language.text("AgaBridge Windows açılışında sistem tepsisinde başlayacak şekilde ayarlandı.", "AgaBridge will start in the system tray when Windows starts."));
             }
-            return new Result(false, "Windows başlangıç kaydı eklenemedi: " + out);
+            return new Result(false, Language.text("Windows başlangıç kaydı eklenemedi: ", "Cannot add Windows startup entry: ") + out);
         } catch (Exception ex) {
-            return new Result(false, "Windows başlangıç kaydı eklenemedi: " + ex.getMessage());
+            return new Result(false, Language.text("Windows başlangıç kaydı eklenemedi: ", "Cannot add Windows startup entry: ") + ex.getMessage());
         }
     }
 
@@ -160,8 +162,8 @@ public final class ServiceInstaller {
             removedAny = true;
         }
         return new Result(true, removedAny
-                ? "AgaBridge Windows başlangıç kaydı kaldırıldı."
-                : "Windows başlangıç kaydı zaten kurulu değildi.");
+                ? Language.text("AgaBridge Windows başlangıç kaydı kaldırıldı.", "Windows startup entry removed.")
+                : Language.text("Windows başlangıç kaydı zaten kurulu değildi.", "No Windows startup entry was installed."));
     }
 
     private static boolean hasWindowsRegistryAutostart() {
@@ -267,7 +269,7 @@ public final class ServiceInstaller {
                 : (install ? "install-service.sh" : "uninstall-service.sh");
         Path script = resolveScriptPath(scriptName);
         if (script == null) {
-            return new Result(false, "Betik bulunamadı: scripts/" + scriptName);
+            return new Result(false, Language.text("Betik bulunamadı: scripts/", "Script not found: scripts/") + scriptName);
         }
 
         try {
@@ -283,13 +285,13 @@ public final class ServiceInstaller {
             int code = proc.waitFor();
             if (code == 0) {
                 if (msg.isEmpty()) {
-                    msg = install ? "Arka plan servisi kuruldu." : "Arka plan servisi kaldırıldı.";
+                    msg = install ? Language.text("Arka plan servisi kuruldu.", "Background service installed.") : Language.text("Arka plan servisi kaldırıldı.", "Background service removed.");
                 }
                 return new Result(true, msg);
             }
-            return new Result(false, "Betik hata ile çıktı (" + code + "): " + msg);
+            return new Result(false, Language.text("Betik hata ile çıktı (", "Script failed (") + code + "): " + msg);
         } catch (Exception ex) {
-            return new Result(false, "Betik çalıştırılamadı: " + ex.getMessage());
+            return new Result(false, Language.text("Betik çalıştırılamadı: ", "Cannot run script: ") + ex.getMessage());
         }
     }
 

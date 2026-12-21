@@ -31,7 +31,7 @@ final class NotificationDetails {
     static void bind(JPanel row, Runnable open) {
         row.setFocusable(true);
         row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        row.getAccessibleContext().setAccessibleName("Bildirim detayını aç");
+        row.getAccessibleContext().setAccessibleName(Lang.text("Bildirim detayını aç", "Open notification details"));
         row.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "details");
         row.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("SPACE"), "details");
         row.getActionMap().put("details", new AbstractAction() {
@@ -59,7 +59,7 @@ final class NotificationDetails {
         String body = item.body() == null ? "" : item.body();
         String text = title.isBlank() ? body : body.isBlank() || body.equals(title)
                 ? title : title + "\n\n" + body;
-        JTextArea area = new JTextArea(text.isBlank() ? "Bildirim metni yok." : text, 10, 44);
+        JTextArea area = new JTextArea(text.isBlank() ? Lang.text("Bildirim metni yok.", "No notification text.") : text, 10, 44);
         area.setEditable(false);
         area.setLineWrap(true);
         area.setWrapStyleWord(true);
@@ -75,14 +75,14 @@ final class NotificationDetails {
 
     static void show(Component owner, NotificationItem item, Consumer<String> copy) {
         JDialog dialog = new JDialog(SwingUtilities.getWindowAncestor(owner),
-                "Bildirim detayı", Dialog.ModalityType.DOCUMENT_MODAL);
+                Lang.text("Bildirim detayı", "Notification details"), Dialog.ModalityType.DOCUMENT_MODAL);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
 
         JPanel root = new JPanel(new BorderLayout(0, 12));
         root.setBackground(Theme.BG_WORKSPACE);
         root.setBorder(new EmptyBorder(16, 16, 16, 16));
         String app = item.app() == null || item.app().isBlank() ? "" : " · " + item.app();
-        JLabel meta = new JLabel(item.source().getLabel() + app + " · " + item.formattedTime());
+        JLabel meta = new JLabel(Lang.text(item.source().getLabel(), item.source().name().equals("PHONE") ? "Phone" : "Desktop") + app + " · " + item.formattedTime());
         meta.putClientProperty("html.disable", Boolean.TRUE);
         meta.setFont(Theme.FONT_SMALL_BOLD);
         meta.setForeground(Theme.TEXT_SECONDARY);
@@ -94,12 +94,12 @@ final class NotificationDetails {
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
-        StyledButton copyButton = new StyledButton("Kopyala", Theme.BG_CARD_ALT,
+        StyledButton copyButton = new StyledButton(Lang.text("Kopyala", "Copy"), Theme.BG_CARD_ALT,
                 Theme.BORDER, Theme.TEXT_PRIMARY);
         String text = item.copyableText();
         copyButton.setEnabled(!text.isBlank());
         copyButton.addActionListener(event -> copy.accept(text));
-        StyledButton close = new StyledButton("Kapat", Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG);
+        StyledButton close = new StyledButton(Lang.text("Kapat", "Close"), Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG);
         close.addActionListener(event -> dialog.dispose());
         actions.add(copyButton);
         actions.add(close);

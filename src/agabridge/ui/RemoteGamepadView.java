@@ -52,6 +52,17 @@ public class RemoteGamepadView extends JPanel {
     private final Map<DriverMode, StyledButton> modeButtons = new EnumMap<>(DriverMode.class);
     private boolean driverInstalling = false;
 
+    private static String displayDriver(String name) {
+        if (!Lang.english()) return name;
+        return name.replace("Otomatik: ", "Automatic: ")
+                .replace("Klavye & Fare Modu", "Keyboard & mouse").replace("Sürücüsüz", "Driverless")
+                .replace(" + Fare", " + mouse").replace("Sanal Xbox 360 Kolu", "Virtual Xbox 360")
+                .replace("Sanal Xbox", "Virtual Xbox").replace("Genel HID", "Generic HID")
+                .replace("yalnızca Windows içindir", "requires Windows").replace("hazır", "ready")
+                .replace("bulunamadı", "not found").replace("kurulu değil", "not installed")
+                .replace("sürücüsü kullanılamıyor", "driver unavailable");
+    }
+
     public RemoteGamepadView(
             RemoteGamepadService gamepadService,
             SyncTransport transport,
@@ -67,7 +78,7 @@ public class RemoteGamepadView extends JPanel {
         setOpaque(false);
         setLayout(new BorderLayout(0, 0));
         setBorder(new EmptyBorder(4, 22, 20, 22));
-        JPanel control = Karo.stack(Karo.hero("Oyun kolu", "Telefonla oyna", "game"), buildControlCard());
+        JPanel control = Karo.stack(Karo.hero(Lang.text("Oyun kolu", "Gamepad"), Lang.text("Telefonla oyna", "Play with your phone"), "game"), buildControlCard());
         JPanel display = Karo.stack(buildTuningCard(initialShowLatency), buildPreviewCard());
         add(Karo.columns(control, display, .43, 860));
         refreshStateLabels();
@@ -87,12 +98,12 @@ public class RemoteGamepadView extends JPanel {
         titleGroup.setOpaque(false);
         titleGroup.setMinimumSize(new Dimension(0, 0));
 
-        JLabel title = new JLabel("Kumanda");
+        JLabel title = new JLabel(Lang.text("Kumanda", "Controller"));
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
 
         stateBadge = new RoundedPanel(12, Theme.WARNING_BG, Theme.WARNING, new FlowLayout(FlowLayout.CENTER, 8, 3));
-        stateBadgeLabel = new JLabel("Kapalı");
+        stateBadgeLabel = new JLabel(Lang.text("Kapalı", "Off"));
         stateBadgeLabel.setFont(Theme.FONT_SMALL);
         stateBadgeLabel.setForeground(Theme.WARNING);
         stateBadge.add(stateBadgeLabel);
@@ -106,7 +117,7 @@ public class RemoteGamepadView extends JPanel {
         headerRow.add(centerVertically(controlToggle), BorderLayout.EAST);
 
         WrapLabel desc = new WrapLabel(
-                "Telefonun oyunlara nasıl giriş göndereceğini seç.",
+                Lang.text("Telefonun oyunlara nasıl giriş göndereceğini seç.", "Choose how your phone controls games."),
                 Theme.FONT_BODY,
                 Theme.TEXT_SECONDARY
         );
@@ -117,10 +128,10 @@ public class RemoteGamepadView extends JPanel {
         for (DriverMode mode : DriverMode.values()) {
             StyledButton btn = new StyledButton(
                     switch (mode) {
-                        case AUTO -> "Otomatik";
+                        case AUTO -> Lang.text("Otomatik", "Automatic");
                         case VJOY -> "vJoy";
                         case XBOX_DRIVER -> "Xbox 360";
-                        case KEYBOARD_MOUSE -> "Klavye ve fare";
+                        case KEYBOARD_MOUSE -> Lang.text("Klavye ve fare", "Keyboard and mouse");
                     },
                     Theme.BG_INPUT,
                     Theme.BG_CARD_ALT,
@@ -129,7 +140,12 @@ public class RemoteGamepadView extends JPanel {
                     Theme.FONT_SMALL,
                     Theme.BORDER_SUBTLE
             );
-            btn.setToolTipText(mode.getLabel());
+            btn.setToolTipText(Lang.text(mode.getLabel(), switch (mode) {
+                case AUTO -> "Automatic";
+                case VJOY -> "Generic joystick (vJoy)";
+                case XBOX_DRIVER -> mode.getLabel();
+                case KEYBOARD_MOUSE -> "Keyboard & mouse (driverless)";
+            }));
             btn.setMinHeight(40);
             btn.setMargin(new Insets(4, 10, 4, 10));
             btn.addActionListener(e -> handleModeSelected(mode));
@@ -147,7 +163,7 @@ public class RemoteGamepadView extends JPanel {
         backendGroup.setOpaque(false);
         backendGroup.setMinimumSize(new Dimension(0, 0));
 
-        backendLabel = new JLabel("Sürücü: " + gamepadService.getBackendLabel());
+        backendLabel = new JLabel(Lang.text("Sürücü: ", "Driver: ") + gamepadService.getBackendLabel());
         backendLabel.setFont(Theme.FONT_SMALL);
         backendLabel.setForeground(Theme.TEXT_MUTED);
         backendLabel.setMinimumSize(new Dimension(0, 0));
@@ -156,7 +172,7 @@ public class RemoteGamepadView extends JPanel {
         driverBtns.setOpaque(false);
 
         installDriverBtn = new StyledButton(
-                "Kur",
+                Lang.text("Kur", "Install"),
                 Theme.ACCENT,
                 Theme.ACCENT_HOVER,
                 Theme.PILL_ACTIVE_FG,
@@ -170,7 +186,7 @@ public class RemoteGamepadView extends JPanel {
         installDriverBtn.setVisible(false);
 
         downloadDriverBtn = new StyledButton(
-                "İndir",
+                Lang.text("İndir", "Download"),
                 Theme.BG_INPUT,
                 Theme.BG_CARD_ALT,
                 Theme.TEXT_SECONDARY,
@@ -189,7 +205,7 @@ public class RemoteGamepadView extends JPanel {
         backendGroup.add(backendLabel, BorderLayout.CENTER);
         backendGroup.add(driverBtns, BorderLayout.EAST);
 
-        latencyInfoLabel = new JLabel("Gecikme  ·  --");
+        latencyInfoLabel = new JLabel(Lang.text("Gecikme  ·  --", "Latency  ·  --"));
         latencyInfoLabel.setFont(Theme.FONT_SMALL);
         latencyInfoLabel.setForeground(Theme.TEXT_SECONDARY);
 
@@ -221,7 +237,7 @@ public class RemoteGamepadView extends JPanel {
         card.setBorder(new EmptyBorder(20, 20, 20, 20));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel title = new JLabel("Hassasiyet ve gecikme");
+        JLabel title = new JLabel(Lang.text("Hassasiyet ve gecikme", "Sensitivity and latency"));
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -245,9 +261,9 @@ public class RemoteGamepadView extends JPanel {
 
         card.add(title);
         card.add(Box.createVerticalStrut(12));
-        card.add(sliderRow("Ölü bölge", dzSlider, deadzoneValueLabel));
+        card.add(sliderRow(Lang.text("Ölü bölge", "Dead zone"), dzSlider, deadzoneValueLabel));
         card.add(Box.createVerticalStrut(10));
-        card.add(toggleRow("Ağ gecikmesini göster (ms)", latencyToggle));
+        card.add(toggleRow(Lang.text("Ağ gecikmesini göster (ms)", "Show network latency (ms)"), latencyToggle));
         return card;
     }
 
@@ -256,7 +272,7 @@ public class RemoteGamepadView extends JPanel {
         card.setBorder(new EmptyBorder(12, 18, 14, 18));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel title = new JLabel("Canlı önizleme");
+        JLabel title = new JLabel(Lang.text("Canlı önizleme", "Live preview"));
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
         title.setMinimumSize(new Dimension(0, 0));
@@ -289,12 +305,12 @@ public class RemoteGamepadView extends JPanel {
         }
         driverInstalling = true;
         refreshStateLabels();
-        backendLabel.setText("Sürücü: " + target.displayName() + " hazırlanıyor...");
+        backendLabel.setText(Lang.text("Sürücü: ", "Driver: ") + target.displayName() + Lang.text(" hazırlanıyor...", " is being prepared..."));
 
         WindowsGamepadDriverInstaller.installWithElevation(
                 target,
                 progress -> SwingUtilities.invokeLater(() -> {
-                    backendLabel.setText("Sürücü: " + progress);
+                    backendLabel.setText(Lang.text("Sürücü: ", "Driver: ") + progress);
                     if (feedbackConsumer != null) {
                         feedbackConsumer.accept(progress);
                     }
@@ -326,8 +342,8 @@ public class RemoteGamepadView extends JPanel {
         boolean opened = WindowsGamepadDriverInstaller.openDownloadPage(target);
         if (feedbackConsumer != null) {
             feedbackConsumer.accept(opened
-                    ? "Tarayıcıda " + target.displayName() + " indirme sayfası açıldı."
-                    : "İndirme sayfası açılamadı: " + target.downloadPageUrl());
+                    ? Lang.text("Tarayıcıda ", "Opened ") + target.displayName() + Lang.text(" indirme sayfası açıldı.", " download page in browser.")
+                    : Lang.text("İndirme sayfası açılamadı: ", "Cannot open download page: ") + target.downloadPageUrl());
         }
     }
 
@@ -346,8 +362,8 @@ public class RemoteGamepadView extends JPanel {
         refreshStateLabels();
         if (feedbackConsumer != null) {
             feedbackConsumer.accept(enabled
-                    ? "Telefondan oyun kolu kontrolü açıldı."
-                    : "Telefondan oyun kolu kontrolü kapatıldı.");
+                    ? Lang.text("Telefondan oyun kolu kontrolü açıldı.", "Phone gamepad enabled.")
+                    : Lang.text("Telefondan oyun kolu kontrolü kapatıldı.", "Phone gamepad disabled."));
         }
     }
 
@@ -368,22 +384,22 @@ public class RemoteGamepadView extends JPanel {
             latencyToggle.setSelected(show, false);
         }
         if (!show) {
-            latencyInfoLabel.setText("Gecikme  ·  Kapalı");
+            latencyInfoLabel.setText(Lang.text("Gecikme  ·  Kapalı", "Latency  ·  Off"));
             latencyInfoLabel.setForeground(Theme.TEXT_MUTED);
         }
     }
 
     public void updateLatency(double rttMs, boolean active) {
         if (!active) {
-            latencyInfoLabel.setText("Gecikme  ·  Kapalı");
+            latencyInfoLabel.setText(Lang.text("Gecikme  ·  Kapalı", "Latency  ·  Off"));
             latencyInfoLabel.setForeground(Theme.TEXT_MUTED);
             return;
         }
         if (rttMs < 0) {
-            latencyInfoLabel.setText("Gecikme  ·  --");
+            latencyInfoLabel.setText(Lang.text("Gecikme  ·  --", "Latency  ·  --"));
             latencyInfoLabel.setForeground(Theme.TEXT_SECONDARY);
         } else {
-            latencyInfoLabel.setText(String.format(Locale.US, "Gecikme  ·  %.1f ms", rttMs));
+            latencyInfoLabel.setText(String.format(Locale.US, Lang.text("Gecikme  ·  %.1f ms", "Latency  ·  %.1f ms"), rttMs));
             latencyInfoLabel.setForeground(rttMs <= 15.0 ? Theme.SUCCESS : (rttMs <= 45.0 ? Theme.WARNING : Theme.DANGER));
         }
     }
@@ -392,22 +408,22 @@ public class RemoteGamepadView extends JPanel {
         previewCanvas.setSnapshot(snapshot);
     }
 
-    private void refreshStateLabels() {
+    void refreshStateLabels() {
         boolean active = controlToggle.isSelected();
         if (active) {
             stateBadge.setBackground(Theme.SUCCESS_BG);
             stateBadge.setBorderColor(Theme.SUCCESS);
             stateBadgeLabel.setForeground(Theme.SUCCESS);
-            stateBadgeLabel.setText("Açık");
+            stateBadgeLabel.setText(Lang.text("Açık", "On"));
         } else {
             stateBadge.setBackground(Theme.WARNING_BG);
             stateBadge.setBorderColor(Theme.WARNING);
             stateBadgeLabel.setForeground(Theme.WARNING);
-            stateBadgeLabel.setText("Kapalı");
+            stateBadgeLabel.setText(Lang.text("Kapalı", "Off"));
         }
         String label = gamepadService.getBackendLabel();
         if (!driverInstalling) {
-            backendLabel.setText("Sürücü: " + label);
+            backendLabel.setText(Lang.text("Sürücü: ", "Driver: ") + displayDriver(label));
         }
         InstallTarget missingTarget = gamepadService.getMissingWindowsInstallTarget();
         boolean showActions = missingTarget != null;
@@ -415,9 +431,9 @@ public class RemoteGamepadView extends JPanel {
         downloadDriverBtn.setVisible(showActions);
         if (showActions) {
             installDriverBtn.setEnabled(!driverInstalling);
-            installDriverBtn.setText(driverInstalling ? "Kuruluyor..." : "Kur");
-            installDriverBtn.setToolTipText("Yönetici izni ile " + missingTarget.displayName() + " sürücüsünü indirip kurar");
-            downloadDriverBtn.setToolTipText(missingTarget.displayName() + " resmi indirme sayfasını tarayıcıda açar");
+            installDriverBtn.setText(driverInstalling ? Lang.text("Kuruluyor...", "Installing...") : Lang.text("Kur", "Install"));
+            installDriverBtn.setToolTipText(Lang.text("Yönetici izni ile ", "Use administrator rights to install ") + missingTarget.displayName() + Lang.text(" sürücüsünü indirip kurar", " driver"));
+            downloadDriverBtn.setToolTipText(missingTarget.displayName() + Lang.text(" resmi indirme sayfasını tarayıcıda açar", " opens the official download page"));
         }
         DriverMode selectedMode = gamepadService.getDriverMode();
         for (Map.Entry<DriverMode, StyledButton> entry : modeButtons.entrySet()) {
@@ -429,15 +445,15 @@ public class RemoteGamepadView extends JPanel {
             );
         }
         if (selectedMode == DriverMode.KEYBOARD_MOUSE || label.contains("Klavye & Fare")) {
-            modeHintLabel.setText("Sol çubuk  ·  WASD      Sağ çubuk  ·  Fare\nRT / LT  ·  Sol / sağ tık      L3  ·  Shift\nA  ·  Boşluk      B  ·  Ctrl      X  ·  E      Y  ·  R");
+            modeHintLabel.setText(Lang.text("Sol çubuk  ·  WASD      Sağ çubuk  ·  Fare\nRT / LT  ·  Sol / sağ tık      L3  ·  Shift\nA  ·  Boşluk      B  ·  Ctrl      X  ·  E      Y  ·  R", "Left stick  ·  WASD      Right stick  ·  Mouse\nRT / LT  ·  Left / right click      L3  ·  Shift\nA  ·  Space      B  ·  Ctrl      X  ·  E      Y  ·  R"));
         } else if (selectedMode == DriverMode.VJOY) {
-            modeHintLabel.setText("Windows'ta vJoy sürücüsü (vJoyInterface.dll) kurulu olmalıdır; genel HID Joystick olarak çalışır.");
+            modeHintLabel.setText(Lang.text("Windows'ta vJoy sürücüsü (vJoyInterface.dll) kurulu olmalıdır; genel HID Joystick olarak çalışır.", "Requires vJoy on Windows (vJoyInterface.dll). Works as a generic HID joystick."));
         } else if (selectedMode == DriverMode.XBOX_DRIVER) {
-            modeHintLabel.setText("Linux'ta /dev/uinput, Windows'ta ViGEmBus sürücüsü ile gerçek Xbox 360 kolu açar.");
+            modeHintLabel.setText(Lang.text("Linux'ta /dev/uinput, Windows'ta ViGEmBus sürücüsü ile gerçek Xbox 360 kolu açar.", "Uses /dev/uinput on Linux or ViGEmBus on Windows to emulate an Xbox 360 controller."));
         } else {
-            modeHintLabel.setText("Otomatik mod: Varsa sanal kontrolcü sürücüsünü kullanır, yoksa Klavye & Fare (WASD) moduna düşer.");
+            modeHintLabel.setText(Lang.text("Otomatik mod: Varsa sanal kontrolcü sürücüsünü kullanır, yoksa Klavye & Fare (WASD) moduna düşer.", "Automatic mode uses a virtual controller when available, otherwise keyboard and mouse (WASD)."));
         }
-        backendLabel.setToolTipText("Sürücü: " + label);
+        backendLabel.setToolTipText(Lang.text("Sürücü: ", "Driver: ") + displayDriver(label));
     }
 
     private JPanel sliderRow(String labelText, KaroSlider slider, JLabel valueLabel) {

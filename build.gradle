@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'agabridge'
-version = '0.1.1'
+version = '0.1.2'
 
 repositories {
     mavenCentral()
@@ -112,7 +112,15 @@ tasks.register('verifyCore', JavaExec) {
 }
 
 tasks.named('test') {
-    dependsOn 'verifyCore'
+    dependsOn 'verifyCore', 'verifyLanguage'
     // verifyCore runs this main-based suite with assertions, outside JUnit discovery.
     exclude 'agabridge/CoreVerificationTest*.class'
+    exclude 'agabridge/ui/BrandIconVerification*.class', 'agabridge/ui/LanguageVerification*.class'
+}
+
+tasks.register('verifyLanguage', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'agabridge.ui.LanguageVerification'
+    jvmArgs = ['-ea', '-Djava.awt.headless=true']
 }

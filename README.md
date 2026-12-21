@@ -207,8 +207,8 @@ Depoda dağıtım paketleri üretmek için hazır betikler bulunur (`jpackage` /
 | --- | --- | --- |
 | Linux AppImage | `./scripts/build-appimage.sh` | Taşınabilir `AgaBridge` AppImage paketi |
 | Linux RPM (Fedora vb.) | `./scripts/build-rpm.sh` | `rpmbuild` + `jpackage` ile `.rpm` paketi |
-| Windows Kurulum (Windows'ta) | `scripts\build-windows-setup.bat` | `jpackage` (gömülü Java 25) + Inno Setup (`AgaBridge-Setup-0.1.1.exe`) |
-| Windows Kurulum (Linux'tan çapraz) | `./scripts/build-windows-installer.sh` | `makensis` + NSIS (`AgaBridge-Lite-Setup-0.1.1.exe`, harici Java 25 gerektirir) |
+| Windows Kurulum (Windows'ta) | `scripts\build-windows-setup.bat` | `jpackage` (gömülü Java 25) + Inno Setup (`AgaBridge-Setup-0.1.0.exe`) |
+| Windows Kurulum (Linux'tan çapraz) | `./scripts/build-windows-installer.sh` | `makensis` + NSIS (`AgaBridge-Lite-Setup-0.1.0.exe`, harici Java 25 gerektirir) |
 | Dağıtım Klasörü | `./gradlew installDist` | `build/install/AgaBridge/` altında çalışmaya hazır paket |
 
 ---

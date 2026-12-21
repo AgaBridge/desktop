@@ -1,5 +1,7 @@
 package agabridge.service;
 
+import agabridge.Language;
+
 import java.awt.Desktop;
 import java.io.IOException;
 import java.io.InputStream;
@@ -117,13 +119,13 @@ public final class WindowsGamepadDriverInstaller {
         }
         if (!isWindows()) {
             if (completionCallback != null) {
-                completionCallback.accept(new InstallResult(false, false, false, "Otomatik kurulum yalnızca Windows üzerinde desteklenir."));
+                completionCallback.accept(new InstallResult(false, false, false, Language.text("Otomatik kurulum yalnızca Windows üzerinde desteklenir.", "Automatic installation is only available on Windows.")));
             }
             return;
         }
         if (!INSTALLING.compareAndSet(false, true)) {
             if (progressCallback != null) {
-                progressCallback.accept("Başka bir sürücü kurulumu zaten devam ediyor...");
+                progressCallback.accept(Language.text("Başka bir sürücü kurulumu zaten devam ediyor...", "A driver installation is already in progress..."));
             }
             return;
         }
@@ -143,7 +145,7 @@ public final class WindowsGamepadDriverInstaller {
                     downloadInstaller(target, installerPath, progressCallback);
                 }
 
-                notifyProgress(progressCallback, target.displayName() + " kuruluyor (yönetici izni onaylayın)...");
+                notifyProgress(progressCallback, target.displayName() + Language.text(" kuruluyor (yönetici izni onaylayın)...", " is being installed. Approve the administrator prompt..."));
                 InstallResult result = runElevatedInstaller(target, installerPath);
                 if (!result.success() && !result.canceledByUser()) {
                     try {
@@ -155,8 +157,8 @@ public final class WindowsGamepadDriverInstaller {
                     completionCallback.accept(result);
                 }
             } catch (Exception ex) {
-                String msg = target.displayName() + " kurulamadı (" + simplifyError(ex)
-                        + "). 'İndir' ile kendiniz kurabilirsiniz.";
+                String msg = target.displayName() + Language.text(" kurulamadı (", " could not be installed (") + simplifyError(ex)
+                        + Language.text("). 'İndir' ile kendiniz kurabilirsiniz.", "). Choose Download to install it manually.");
                 if (completionCallback != null) {
                     completionCallback.accept(new InstallResult(false, false, false, msg));
                 }
@@ -249,14 +251,14 @@ public final class WindowsGamepadDriverInstaller {
                 Files.deleteIfExists(tempFile);
             } catch (IOException ignored) {
             }
-            throw new IOException("İndirilen kurulum dosyası eksik");
+            throw new IOException(Language.text("İndirilen kurulum dosyası eksik", "Installer file missing"));
         }
         if (!verifyFileSha256(tempFile, target.expectedSha256())) {
             try {
                 Files.deleteIfExists(tempFile);
             } catch (IOException ignored) {
             }
-            throw new IOException("Sürücü dosyası SHA-256 doğrulamasından geçemedi");
+            throw new IOException(Language.text("Sürücü dosyası SHA-256 doğrulamasından geçemedi", "Driver SHA-256 verification failed"));
         }
 
         Files.move(tempFile, destination, StandardCopyOption.REPLACE_EXISTING);
@@ -265,7 +267,7 @@ public final class WindowsGamepadDriverInstaller {
     private static InstallResult runElevatedInstaller(InstallTarget target, Path installerPath)
             throws IOException, InterruptedException {
         if (!verifyFileSha256(installerPath, target.expectedSha256())) {
-            throw new IOException("Sürücü dosyası bütünlük doğrulamasından geçemedi");
+            throw new IOException(Language.text("Sürücü dosyası bütünlük doğrulamasından geçemedi", "Driver integrity check failed"));
         }
         String escapedExe = installerPath.toAbsolutePath().toString().replace("'", "''");
         String escapedArgs = target.silentArgs().replace("'", "''");
@@ -301,28 +303,28 @@ public final class WindowsGamepadDriverInstaller {
         int exitCode = process.waitFor();
 
         if (exitCode == 1001) {
-            return new InstallResult(false, false, false, target.displayName() + " dosyası bütünlük doğrulamasından geçemedi.");
+            return new InstallResult(false, false, false, target.displayName() + Language.text(" dosyası bütünlük doğrulamasından geçemedi.", " failed the integrity check."));
         }
         if (exitCode == 0) {
-            return new InstallResult(true, false, false, target.displayName() + " kurulumu tamamlandı.");
+            return new InstallResult(true, false, false, target.displayName() + Language.text(" kurulumu tamamlandı.", " installation complete."));
         }
         if (exitCode == 3010) {
             return new InstallResult(
                     true,
                     true,
                     false,
-                    target.displayName() + " kuruldu (sürücünün etkinleşmesi için Windows'u yeniden başlatmanız gerekebilir)."
+                    target.displayName() + Language.text(" kuruldu (sürücünün etkinleşmesi için Windows'u yeniden başlatmanız gerekebilir).", " installed. You may need to restart Windows.")
             );
         }
         String lowerOut = output.toLowerCase(Locale.ROOT);
         if (exitCode == 1223 || lowerOut.contains("canceled by the user") || lowerOut.contains("iptal")) {
-            return new InstallResult(false, false, true, "Kurulum iptal edildi (yönetici izni verilmedi).");
+            return new InstallResult(false, false, true, Language.text("Kurulum iptal edildi (yönetici izni verilmedi).", "Installation canceled. Administrator permission was denied."));
         }
         return new InstallResult(
                 false,
                 false,
                 false,
-                target.displayName() + " kurulumu tamamlanamadı (kod " + exitCode + "). 'İndir' ile elle kurabilirsiniz."
+                target.displayName() + Language.text(" kurulumu tamamlanamadı (kod ", " installation failed (code ") + exitCode + Language.text("). 'İndir' ile elle kurabilirsiniz.", "). Choose Download to install it manually.")
         );
     }
 
@@ -355,7 +357,7 @@ public final class WindowsGamepadDriverInstaller {
             int hi = Character.digit(hex.charAt(i), 16);
             int lo = Character.digit(hex.charAt(i + 1), 16);
             if (hi < 0 || lo < 0) {
-                throw new IllegalArgumentException("Gecersiz SHA-256 hex.");
+                throw new IllegalArgumentException(Language.text("Gecersiz SHA-256 hex.", "Invalid SHA-256 hex."));
             }
             out[i / 2] = (byte) ((hi << 4) | lo);
         }

@@ -56,6 +56,7 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class CoreVerificationTest {
     public static void main(String[] args) throws Exception {
+        agabridge.ui.BrandIconVerification.verify();
         testPairingPayloadRoundTrip();
         testSyncMessageJsonRoundTrip();
         testDiscoveryPacketRoundTrip();

@@ -1,5 +1,7 @@
 package agabridge.service;
 
+import agabridge.Language;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -51,12 +53,12 @@ public final class TransferHistoryStore {
     private void loadIfNeeded() throws IOException {
         if (loaded) return;
         if (Files.exists(path)) {
-            if (Files.size(path) > MAX_STORE_BYTES) throw new IOException("Aktarım geçmişi dosyası çok büyük.");
+            if (Files.size(path) > MAX_STORE_BYTES) throw new IOException(Language.text("Aktarım geçmişi dosyası çok büyük.", "Transfer history file too large."));
             Properties props = new Properties();
             try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
                 props.load(reader);
             } catch (IllegalArgumentException ex) {
-                throw new IOException("Aktarım geçmişi okunamadı.", ex);
+                throw new IOException(Language.text("Aktarım geçmişi okunamadı.", "Cannot read transfer history."), ex);
             }
             for (int i = 0; i < LIMIT; i++) {
                 String key = i + ".";

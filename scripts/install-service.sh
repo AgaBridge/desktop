@@ -32,6 +32,16 @@ else
 fi
 
 ICON_PATH="$BASE_DIR/assets/logo.png"
+ACCENT=PEACH
+if [[ -f "$HOME/.agabridge/accent" ]]; then
+    ACCENT="$(cat "$HOME/.agabridge/accent")"
+fi
+case "$ACCENT" in
+    PEACH|VIOLET|MINT|BLUE)
+        BRAND_ICON="$HOME/.agabridge/agabridge-${ACCENT,,}.png"
+        if [[ -f "$BRAND_ICON" ]]; then ICON_PATH="$BRAND_ICON"; fi
+        ;;
+esac
 if [[ ! -f "$ICON_PATH" ]]; then
     ICON_PATH="agabridge"
 fi

@@ -154,7 +154,7 @@ cmd = """" & javawPath & """ -Dfile.encoding=UTF-8 --enable-native-access=ALL-UN
 shell.Run cmd, 0, False
 VBS
 
-OUT_EXE="$PROJECT_DIR/build/distributions/AgaBridge-Lite-Setup-0.1.1.exe"
+OUT_EXE="$PROJECT_DIR/build/distributions/AgaBridge-Lite-Setup-0.1.2.exe"
 NSIS_ENV=(env LC_ALL=C)
 NSIS_TMP=""
 cleanup_nsis() {

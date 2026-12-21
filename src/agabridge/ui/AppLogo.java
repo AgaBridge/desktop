@@ -1,6 +1,5 @@
 package agabridge.ui;
 
-import java.awt.BasicStroke;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.RenderingHints;
@@ -9,139 +8,188 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import javax.imageio.ImageIO;
 
-/**
- * Pencere ve sistem tepsisi icin uygulama logosunu yukler veya vektor olarak cizer.
- * Kullanici kendi logosunu "assets/logo.png" veya "~/.agabridge/logo.png" konumuna koyarak degistirebilir.
- */
+/** The original monitor and controller artwork is shared by the window, tray and launchers. */
 public final class AppLogo {
+    private static final BufferedImage ORIGINAL = loadOriginal();
+    private static final BufferedImage LOCAL_OVERRIDE = localOverride();
+    private static final Map<Theme.Accent, BufferedImage> variants = new EnumMap<>(Theme.Accent.class);
+
+    private AppLogo() {}
+
+    private static BufferedImage loadOriginal() {
+        try (InputStream in = AppLogo.class.getResourceAsStream("/assets/logo.png")) {
+            if (in != null) return ImageIO.read(in);
+            return ImageIO.read(Path.of("assets", "logo.png").toFile());
+        } catch (IOException e) {
+            throw new IllegalStateException(Lang.text("AgaBridge simgesi yüklenemedi", "Unable to load AgaBridge icon"), e);
+        }
+    }
+
+    private static BufferedImage localOverride() {
+        Path file = Path.of("assets", "logo.png");
+        if (!Files.isRegularFile(file)) return null;
+        try (InputStream in = AppLogo.class.getResourceAsStream("/assets/logo.png")) {
+            if (in != null && !java.util.Arrays.equals(in.readAllBytes(), Files.readAllBytes(file))) {
+                return ImageIO.read(file.toFile());
+            }
+        } catch (IOException ignored) {
+            // Fall back to the packaged artwork.
+        }
+        return null;
+    }
+
+    static synchronized BufferedImage variant(Theme.Accent accent) {
+        return variants.computeIfAbsent(accent, AppLogo::render);
+    }
+
+    private static BufferedImage render(Theme.Accent accent) {
+        int w = ORIGINAL.getWidth(), h = ORIGINAL.getHeight();
+        int[] pixels = ORIGINAL.getRGB(0, 0, w, h, null, 0, w);
+        for (int i = 0; accent != Theme.Accent.BLUE && i < pixels.length; i++) {
+            int p = pixels[i];
+            int r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+            // Only the controller has a strong blue channel. Preserve the navy shell,
+            // white interlocking monitor, shadows and antialiased edge coverage.
+            int chroma = b - r;
+            if (chroma <= 48 || (p >>> 24) == 0) continue;
+            double coverage = Math.min(1, (chroma - 48) / 123.0);
+            double shade = Math.max(-.22, Math.min(.10, (g - 148) / 170.0));
+            var target = accent.color;
+            pixels[i] = (p & 0xff000000)
+                    | mix(r, target.getRed(), coverage, shade) << 16
+                    | mix(g, target.getGreen(), coverage, shade) << 8
+                    | mix(b, target.getBlue(), coverage, shade);
+        }
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        out.setRGB(0, 0, w, h, pixels, 0, w);
+        return scale(out, 256, 256);
+    }
+
+    private static int mix(int original, int target, double coverage, double shade) {
+        double value = shade < 0 ? target * (1 + shade) : target + (255 - target) * shade;
+        return (int) Math.round(original + (value - original) * coverage);
+    }
+
     static Image brandMark(int size) {
-        return drawMark(size, false);
+        return scale(variant(Theme.accent), size, size);
     }
 
-    private AppLogo() {
-    }
-
-    public static Image createTrayIconImage(int targetWidth, int targetHeight) {
-        int w = Math.max(24, targetWidth);
-        int h = Math.max(24, targetHeight);
-        BufferedImage custom = tryLoadLogo(Path.of(System.getProperty("user.home"), ".agabridge", "logo.png"));
-        if (custom != null) {
-            return scaleImage(custom, w, h);
+    private static BufferedImage current() {
+        Path custom = Path.of(System.getProperty("user.home"), ".agabridge", "logo.png");
+        if (Files.isRegularFile(custom)) {
+            try {
+                BufferedImage image = ImageIO.read(custom.toFile());
+                if (image != null) return image;
+            } catch (IOException ignored) {
+                // A missing or damaged override must not hide the application.
+            }
         }
-        return renderVectorLogo(Math.max(w, h));
+        return LOCAL_OVERRIDE != null ? LOCAL_OVERRIDE : variant(Theme.accent);
     }
 
-    static void writeThemedTrayIconPng(Path target) throws IOException {
-        Files.createDirectories(target.getParent());
-        ImageIO.write((BufferedImage) createTrayIconImage(256, 256), "png", target.toFile());
-    }
-
-    /** Packaging always uses the bundled brand, never a developer's private override. */
-    public static void writeBrandIconPng(Path target) throws IOException {
-        if (target.getParent() != null) Files.createDirectories(target.getParent());
-        BufferedImage base = tryLoadCustomLogo(false);
-        ImageIO.write(base != null ? scaleImage(base, 256, 256) : renderVectorLogo(256), "png", target.toFile());
-    }
-
-    public static void writeTrayIconPng(Path target) throws IOException {
-        Path parent = target.getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        BufferedImage base = tryLoadCustomLogo(true);
-        BufferedImage out = (base != null) ? scaleImage(base, 256, 256) : renderVectorLogo(256);
-        ImageIO.write(out, "png", target.toFile());
+    public static Image createTrayIconImage(int width, int height) {
+        return scale(current(), Math.max(24, width), Math.max(24, height));
     }
 
     public static List<Image> createWindowIcons() {
-        BufferedImage base = tryLoadCustomLogo(true);
-        if (base == null) {
-            base = renderVectorLogo(256);
-        }
-        int[] sizes = {16, 24, 32, 48, 64, 128, 256};
-        List<Image> icons = new ArrayList<>(sizes.length);
-        for (int size : sizes) {
-            icons.add(scaleImage(base, size, size));
+        BufferedImage image = current();
+        List<Image> icons = new ArrayList<>();
+        for (int size : new int[]{16, 24, 32, 48, 64, 128, 256}) {
+            icons.add(scale(image, size, size));
         }
         return icons;
     }
 
-    private static BufferedImage tryLoadCustomLogo(boolean allowUserOverride) {
-        if (allowUserOverride) {
-            BufferedImage user = tryLoadLogo(Path.of(System.getProperty("user.home"), ".agabridge", "logo.png"));
-            if (user != null) return user;
+    /** Installers must not depend on the build machine's settings or custom logo. */
+    public static void writeBrandIconPng(Path target) throws IOException {
+        write(target, variant(Theme.Accent.BLUE));
+    }
+
+    public static void writeTrayIconPng(Path target) throws IOException {
+        write(target, scale(current(), 256, 256));
+    }
+
+    private static Path iconPath() {
+        return Path.of(System.getProperty("user.home"), ".agabridge",
+                "agabridge-" + Theme.accent.name().toLowerCase(Locale.ROOT) + ".png");
+    }
+
+    public static Path currentIconPath() throws IOException {
+        Path path = iconPath();
+        if (!Files.isRegularFile(path)) writeTrayIconPng(path);
+        return path;
+    }
+
+    /** Only follow AgaBridge's own Linux shortcuts. Leave user-selected icons alone. */
+    static void refreshLauncher() {
+        if (!System.getProperty("os.name", "").startsWith("Linux")) return;
+        String home = System.getProperty("user.home");
+        try {
+            Path icon = iconPath();
+            writeTrayIconPng(icon);
+            String data = System.getenv().getOrDefault("XDG_DATA_HOME", home + "/.local/share");
+            String config = System.getenv().getOrDefault("XDG_CONFIG_HOME", home + "/.config");
+            updateShortcut(Path.of(data, "applications", "agabridge.desktop"), icon);
+            updateShortcut(Path.of(config, "autostart", "agabridge.desktop"), icon);
+        } catch (IOException ex) {
+            System.err.println(Lang.text("AgaBridge başlatıcı simgesi güncellenemedi: ", "Unable to update launcher icon: ") + ex.getMessage());
         }
-        BufferedImage local = tryLoadLogo(Path.of("assets", "logo.png"));
-        if (local != null) return local;
-        try (InputStream in = AppLogo.class.getResourceAsStream("/assets/logo.png")) {
-            if (in != null) {
-                return ImageIO.read(in);
+    }
+
+    static void updateShortcut(Path file, Path icon) throws IOException {
+        if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
+        String original = Files.readString(file);
+        if (!original.startsWith("[Desktop Entry]") || !original.contains("\nName=AgaBridge\n")) return;
+        int start = original.indexOf("\nIcon=");
+        if (start < 0) return;
+        start += 6;
+        int end = original.indexOf('\n', start);
+        if (end < 0) end = original.length();
+        String old = original.substring(start, end);
+        if (old.equals(icon.toString())) return;
+        if (!old.equals("agabridge") && !old.endsWith("/.icons/agabridge")
+                && !old.endsWith("/assets/logo.png")
+                && !old.startsWith(icon.getParent() + "/agabridge-")) return;
+        Path temporary = Files.createTempFile(file.getParent(), ".agabridge-", ".tmp");
+        try {
+            Files.writeString(temporary, original.substring(0, start) + icon + original.substring(end));
+            if (Files.getFileStore(file).supportsFileAttributeView("posix")) {
+                Files.setPosixFilePermissions(temporary, Files.getPosixFilePermissions(file));
             }
-        } catch (IOException ignored) {
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
         }
-        return null;
     }
 
-    private static BufferedImage tryLoadLogo(Path path) {
-        if (Files.isRegularFile(path)) {
-            try {
-                return ImageIO.read(path.toFile());
-            } catch (IOException ignored) {
-            }
+    private static void write(Path target, BufferedImage image) throws IOException {
+        if (target.getParent() != null) Files.createDirectories(target.getParent());
+        ImageIO.write(image, "png", target.toFile());
+    }
+
+    private static BufferedImage scale(BufferedImage src, int w, int h) {
+        if (src.getWidth() == w && src.getHeight() == h) return src;
+        // Downsample in steps so the thin controller buttons survive the 16px tray.
+        while (src.getWidth() >= w * 2 && src.getHeight() >= h * 2) {
+            src = resize(src, src.getWidth() / 2, src.getHeight() / 2);
         }
-        return null;
+        return src.getWidth() == w && src.getHeight() == h ? src : resize(src, w, h);
     }
 
-    private static BufferedImage renderVectorLogo(int size) {
-        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g2 = img.createGraphics();
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2.setColor(Theme.BG_CARD);
-        g2.fillRoundRect(0, 0, size, size, size / 2, size / 2);
-        int inset = Math.round(size * 0.12f);
-        g2.drawImage(drawMark(size - inset * 2, true), inset, inset, null);
-        g2.dispose();
-        return img;
-    }
-
-    private static BufferedImage drawMark(int size, boolean badge) {
-        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = img.createGraphics();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-        g.scale(size / 34.0, size / 34.0);
-        g.setStroke(new BasicStroke(2.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g.setColor(Theme.TEXT_PRIMARY);
-        g.drawRoundRect(2, 3, 25, 19, 9, 9);
-        g.drawLine(7, 27, 13, 27);
-        g.drawLine(10, 23, 10, 26);
-        g.setColor(badge ? Theme.BG_CARD : Theme.BG_SHELL);
-        g.fillRoundRect(15, 9, 19, 25, 9, 9);
-        g.setColor(Theme.ACCENT);
-        g.fillRoundRect(17, 11, 16, 22, 8, 8);
-        g.setColor(Theme.BG_SHELL);
-        g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g.drawLine(23, 29, 27, 29);
-        g.drawLine(23, 15, 27, 15);
-        g.dispose();
-        return img;
-    }
-
-    private static BufferedImage scaleImage(BufferedImage src, int w, int h) {
-        if (src.getWidth() == w && src.getHeight() == h) {
-            return src;
-        }
+    private static BufferedImage resize(BufferedImage src, int w, int h) {
         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g2 = out.createGraphics();
-        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-        g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2.drawImage(src, 0, 0, w, h, null);
-        g2.dispose();
+        Graphics2D g = out.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.drawImage(src, 0, 0, w, h, null);
+        g.dispose();
         return out;
     }
 }

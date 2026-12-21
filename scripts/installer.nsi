@@ -3,7 +3,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !define APP_NAME "AgaBridge"
-!define APP_VERSION "0.1.1"
+!define APP_VERSION "0.1.2"
 !define APP_PUBLISHER "AgaBridge"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 

@@ -1,5 +1,7 @@
 package agabridge.service;
 
+import agabridge.Language;
+
 import java.awt.GraphicsEnvironment;
 import java.awt.MouseInfo;
 import java.awt.Point;
@@ -31,7 +33,7 @@ public class RemoteMouseService {
         UINPUT("Linux Wayland (/dev/uinput)"),
         WINDOWS_SENDINPUT("Windows SendInput (user32.dll)"),
         ROBOT("Java AWT Robot"),
-        UNAVAILABLE("Kullanılamıyor");
+        UNAVAILABLE(Language.text("Kullanılamıyor", "Unavailable"));
 
         private final String label;
 
@@ -217,7 +219,7 @@ public class RemoteMouseService {
             robot.open();
             return robot;
         }
-        throw new IllegalStateException("Kullanılabilir klavye/fare sürücüsü yok.");
+        throw new IllegalStateException(Language.text("Kullanılabilir klavye/fare sürücüsü yok.", "No keyboard or mouse driver available."));
     }
 
     private void openBestDriver(Consumer<String> statusCallback) {
@@ -228,12 +230,12 @@ public class RemoteMouseService {
                 activeDriver = uinput;
                 activeBackend = BackendType.UINPUT;
                 if (statusCallback != null) {
-                    statusCallback.accept("Sanal fare hazır (" + activeBackend.getLabel() + ")");
+                    statusCallback.accept(Language.text("Sanal fare hazır (", "Virtual mouse ready (") + activeBackend.getLabel() + ")");
                 }
                 return;
             } catch (Exception ex) {
                 if (statusCallback != null) {
-                    statusCallback.accept("/dev/uinput açılamadı, yedeğe geçiliyor: " + ex.getMessage());
+                    statusCallback.accept(Language.text("/dev/uinput açılamadı, yedeğe geçiliyor: ", "Cannot open /dev/uinput. Using fallback: ") + ex.getMessage());
                 }
             }
         }
@@ -244,12 +246,12 @@ public class RemoteMouseService {
                 activeDriver = win;
                 activeBackend = BackendType.WINDOWS_SENDINPUT;
                 if (statusCallback != null) {
-                    statusCallback.accept("Sanal fare hazır (" + activeBackend.getLabel() + ")");
+                    statusCallback.accept(Language.text("Sanal fare hazır (", "Virtual mouse ready (") + activeBackend.getLabel() + ")");
                 }
                 return;
             } catch (Exception ex) {
                 if (statusCallback != null) {
-                    statusCallback.accept("Windows SendInput açılamadı, Robot yedeğine geçiliyor: " + ex.getMessage());
+                    statusCallback.accept(Language.text("Windows SendInput açılamadı, Robot yedeğine geçiliyor: ", "Cannot open Windows SendInput. Trying Robot: ") + ex.getMessage());
                 }
             }
         }
@@ -260,12 +262,12 @@ public class RemoteMouseService {
                 activeDriver = robot;
                 activeBackend = BackendType.ROBOT;
                 if (statusCallback != null) {
-                    statusCallback.accept("Sanal fare hazır (" + activeBackend.getLabel() + ")");
+                    statusCallback.accept(Language.text("Sanal fare hazır (", "Virtual mouse ready (") + activeBackend.getLabel() + ")");
                 }
                 return;
             } catch (Exception ex) {
                 if (statusCallback != null) {
-                    statusCallback.accept("Fare sürücüsü başlatılamadı: " + ex.getMessage());
+                    statusCallback.accept(Language.text("Fare sürücüsü başlatılamadı: ", "Cannot start mouse driver: ") + ex.getMessage());
                 }
             }
         }
@@ -308,7 +310,7 @@ public class RemoteMouseService {
                 if (dx != 0 || dy != 0) {
                     activeDriver.move(dx, dy);
                     if (activityCallback != null) {
-                        activityCallback.accept("İmleç taşınıyor (" + dx + ", " + dy + ")");
+                        activityCallback.accept(Language.text("İmleç taşınıyor (", "Moving pointer (") + dx + ", " + dy + ")");
                     }
                 }
             }
@@ -316,21 +318,21 @@ public class RemoteMouseService {
                 String btn = parts.length >= 2 ? parts[1].trim().toUpperCase(Locale.ROOT) : "LEFT";
                 activeDriver.click(btn);
                 if (activityCallback != null) {
-                    activityCallback.accept(buttonLabel(btn) + " tıklandı");
+                    activityCallback.accept(buttonLabel(btn) + Language.text(" tıklandı", " clicked"));
                 }
             }
             case "DOWN" -> {
                 String btn = parts.length >= 2 ? parts[1].trim().toUpperCase(Locale.ROOT) : "LEFT";
                 activeDriver.buttonDown(btn);
                 if (activityCallback != null) {
-                    activityCallback.accept(buttonLabel(btn) + " basılı tutuluyor");
+                    activityCallback.accept(buttonLabel(btn) + Language.text(" basılı tutuluyor", " held"));
                 }
             }
             case "UP" -> {
                 String btn = parts.length >= 2 ? parts[1].trim().toUpperCase(Locale.ROOT) : "LEFT";
                 activeDriver.buttonUp(btn);
                 if (activityCallback != null) {
-                    activityCallback.accept(buttonLabel(btn) + " bırakıldı");
+                    activityCallback.accept(buttonLabel(btn) + Language.text(" bırakıldı", " released"));
                 }
             }
             case "SCROLL" -> {
@@ -350,7 +352,7 @@ public class RemoteMouseService {
                 if (stepY != 0 || stepX != 0) {
                     activeDriver.scroll(stepY, stepX);
                     if (activityCallback != null) {
-                        activityCallback.accept("Kaydırma (" + stepY + ")");
+                        activityCallback.accept(Language.text("Kaydırma (", "Scrolling (") + stepY + ")");
                     }
                 }
             }
@@ -374,7 +376,7 @@ public class RemoteMouseService {
                 activeDriver.typeText(text, turkishKeyboardLayout);
                 if (activityCallback != null) {
                     String preview = text.length() > 16 ? text.substring(0, 16) + "..." : text;
-                    activityCallback.accept("Klavye yazdı: " + preview.replace("\n", "⏎"));
+                    activityCallback.accept(Language.text("Klavye yazdı: ", "Typed: ") + preview.replace("\n", "⏎"));
                 }
             }
             case "KEY" -> {
@@ -384,7 +386,7 @@ public class RemoteMouseService {
                 String keyName = parts[1].trim().toUpperCase(Locale.ROOT);
                 activeDriver.pressSpecialKey(keyName);
                 if (activityCallback != null) {
-                    activityCallback.accept("Klavye tuşu: " + keyName);
+                    activityCallback.accept(Language.text("Klavye tuşu: ", "Key: ") + keyName);
                 }
             }
             case "COMBO" -> {
@@ -398,7 +400,7 @@ public class RemoteMouseService {
                     activeDriver.pressCombo(mods, key, turkishKeyboardLayout);
                     if (activityCallback != null) {
                         String label = mods.isEmpty() ? key : mods + "+" + key;
-                        activityCallback.accept("Kısayol: " + label);
+                        activityCallback.accept(Language.text("Kısayol: ", "Shortcut: ") + label);
                     }
                 }
             }
@@ -409,9 +411,9 @@ public class RemoteMouseService {
 
     private static String buttonLabel(String btn) {
         return switch (btn) {
-            case "RIGHT" -> "Sağ tuş";
-            case "MIDDLE" -> "Orta tuş";
-            default -> "Sol tuş";
+            case "RIGHT" -> Language.text("Sağ tuş", "Right button");
+            case "MIDDLE" -> Language.text("Orta tuş", "Middle button");
+            default -> Language.text("Sol tuş", "Left button");
         };
     }
 
@@ -602,7 +604,7 @@ public class RemoteMouseService {
                 try {
                     fd = (int) openFn.invokeExact(devPath, O_WRONLY_NONBLOCK);
                     if (fd < 0) {
-                        throw new IllegalStateException("/dev/uinput açılamadı (fd=" + fd + ")");
+                        throw new IllegalStateException(Language.text("/dev/uinput açılamadı (fd=", "Cannot open /dev/uinput (fd=") + fd + ")");
                     }
 
                     checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_EVBIT, (int) EV_SYN), "UI_SET_EVBIT(EV_SYN)");
@@ -1123,7 +1125,7 @@ public class RemoteMouseService {
 
         private static void checkIoctl(int rc, String label) {
             if (rc < 0) {
-                throw new IllegalStateException(label + " başarısız (rc=" + rc + ")");
+                throw new IllegalStateException(label + Language.text(" başarısız (rc=", " failed (rc=") + rc + ")");
             }
         }
     }
@@ -1157,7 +1159,7 @@ public class RemoteMouseService {
         @Override
         public void open() throws Exception {
             if (!isWindows()) {
-                throw new IllegalStateException("Yalnızca Windows'ta çalışır.");
+                throw new IllegalStateException(Language.text("Yalnızca Windows'ta çalışır.", "Requires Windows."));
             }
             try {
                 Linker linker = Linker.nativeLinker();
@@ -1172,7 +1174,7 @@ public class RemoteMouseService {
                 );
             } catch (Throwable t) {
                 close();
-                throw new IllegalStateException("user32 SendInput yüklenemedi: " + t.getMessage(), t);
+                throw new IllegalStateException(Language.text("user32 SendInput yüklenemedi: ", "Cannot load user32 SendInput: ") + t.getMessage(), t);
             }
         }
 

@@ -80,7 +80,7 @@ public final class CommandPaletteDialog extends JDialog {
         searchField.setForeground(Theme.TEXT_PRIMARY);
         searchField.setCaretColor(Theme.TEXT_PRIMARY);
         searchField.setFont(Theme.FONT_BODY);
-        searchField.setToolTipText("Sayfa veya komut adı yazın");
+        searchField.setToolTipText(Lang.text("Sayfa veya komut adı yazın", "Type a page or command name"));
 
         JLabel escHint = new JLabel("Esc");
         escHint.setFont(Theme.FONT_SMALL);
@@ -106,7 +106,7 @@ public final class CommandPaletteDialog extends JDialog {
         scrollPane.setPreferredSize(new Dimension(prefW, Math.min(Theme.scaled(335), Math.max(125, (owner == null ? 720 : owner.getHeight()) - Theme.scaled(260)))));
         ModernScrollBarUI.styleScrollPane(scrollPane, false);
 
-        shell.add(Karo.stack(Karo.hero("Komutlar", "Sayfa veya işlem ara", "tune"), searchWrap), BorderLayout.NORTH);
+        shell.add(Karo.stack(Karo.hero(Lang.text("Komutlar", "Commands"), Lang.text("Sayfa veya işlem ara", "Search pages or actions"), "tune"), searchWrap), BorderLayout.NORTH);
         shell.add(scrollPane, BorderLayout.CENTER);
         setContentPane(shell);
 
@@ -215,7 +215,7 @@ public final class CommandPaletteDialog extends JDialog {
     private void rebuildRows() {
         listPanel.removeAll();
         if (filtered.isEmpty()) {
-            JLabel empty = new JLabel("Eşleşen komut bulunamadı");
+            JLabel empty = new JLabel(Lang.text("Eşleşen komut bulunamadı", "No matching commands"));
             empty.setFont(Theme.FONT_SMALL);
             empty.setForeground(Theme.TEXT_MUTED);
             empty.setBorder(new EmptyBorder(18, 12, 18, 12));

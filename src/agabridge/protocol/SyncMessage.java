@@ -1,5 +1,7 @@
 package agabridge.protocol;
 
+import agabridge.Language;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -70,11 +72,11 @@ public record SyncMessage(
 
     public static SyncMessage fromJson(String json) {
         if (json == null || json.isBlank()) {
-            throw new IllegalArgumentException("Bos JSON mesaji.");
+            throw new IllegalArgumentException(Language.text("Bos JSON mesaji.", "Empty JSON message."));
         }
         String trimmed = json.trim();
         if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
-            throw new IllegalArgumentException("Gecersiz JSON nesnesi.");
+            throw new IllegalArgumentException(Language.text("Gecersiz JSON nesnesi.", "Invalid JSON object."));
         }
         Map<String, String> fields = parseFlatJsonObject(trimmed);
         Type type = Type.valueOf(fields.getOrDefault("type", ""));
@@ -97,16 +99,16 @@ public record SyncMessage(
                 break;
             }
             if (json.charAt(i) != '"') {
-                throw new IllegalArgumentException("JSON anahtar baslangici bekleniyordu.");
+                throw new IllegalArgumentException(Language.text("JSON anahtar baslangici bekleniyordu.", "Expected a JSON key."));
             }
             ParsedToken keyToken = readString(json, i);
             i = skipWhitespace(json, keyToken.nextIndex(), len);
             if (i >= len || json.charAt(i) != ':') {
-                throw new IllegalArgumentException("':' bekleniyordu.");
+                throw new IllegalArgumentException(Language.text("':' bekleniyordu.", "Expected a colon."));
             }
             i = skipWhitespace(json, i + 1, len);
             if (i >= len) {
-                throw new IllegalArgumentException("Deger eksik.");
+                throw new IllegalArgumentException(Language.text("Deger eksik.", "Missing value."));
             }
             if (json.charAt(i) == '"') {
                 ParsedToken valToken = readString(json, i);
@@ -148,7 +150,7 @@ public record SyncMessage(
             if (c == '\\') {
                 i++;
                 if (i >= s.length()) {
-                    throw new IllegalArgumentException("Tamamlanmamis kacis dizisi.");
+                    throw new IllegalArgumentException(Language.text("Tamamlanmamis kacis dizisi.", "Incomplete escape sequence."));
                 }
                 char esc = s.charAt(i);
                 switch (esc) {
@@ -160,20 +162,20 @@ public record SyncMessage(
                     case 't' -> sb.append('\t');
                     case 'u' -> {
                         if (i + 4 >= s.length()) {
-                            throw new IllegalArgumentException("Gecersiz unicode kacisi.");
+                            throw new IllegalArgumentException(Language.text("Gecersiz unicode kacisi.", "Invalid Unicode escape."));
                         }
                         int codePoint = Integer.parseInt(s.substring(i + 1, i + 5), 16);
                         sb.append((char) codePoint);
                         i += 4;
                     }
-                    default -> throw new IllegalArgumentException("Bilinmeyen kacis karakteri: \\" + esc);
+                    default -> throw new IllegalArgumentException(Language.text("Bilinmeyen kacis karakteri: \\", "Unknown escape character: \\") + esc);
                 }
             } else {
                 sb.append(c);
             }
             i++;
         }
-        throw new IllegalArgumentException("Kapanmamis JSON metni.");
+        throw new IllegalArgumentException(Language.text("Kapanmamis JSON metni.", "Unterminated JSON string."));
     }
 
     private static String escapeJson(String value) {

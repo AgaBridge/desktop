@@ -16,6 +16,18 @@ import javax.swing.text.View;
  * JLabel("<html>") aksine sarilmis gercek yuksekligi BoxLayout ve BorderLayout'a dogru bildirir.
  */
 public class WrapLabel extends JTextArea {
+    private String sourceText;
+
+    @Override public void setText(String text) {
+        sourceText = text;
+        super.setText(text);
+    }
+
+    void refreshLanguage() {
+        String updated = Lang.current(sourceText);
+        if (sourceText != updated) setText(updated);
+    }
+
     private int lastMeasuredWidth = -1;
 
     public WrapLabel(String text, Font font, Color foreground) {

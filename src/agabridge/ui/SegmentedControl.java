@@ -105,7 +105,7 @@ public class SegmentedControl extends JComponent {
         FontMetrics fm = getFontMetrics(getFont());
         int maxTextWidth = 0;
         for (String item : items) {
-            maxTextWidth = Math.max(maxTextWidth, fm.stringWidth(item));
+            maxTextWidth = Math.max(maxTextWidth, fm.stringWidth(Lang.current(item)));
         }
         int segWidth = maxTextWidth + Math.max(20, Theme.scaled(24));
         int height = Math.max(32, fm.getHeight() + Math.max(16, Theme.scaled(16)));
@@ -146,7 +146,7 @@ public class SegmentedControl extends JComponent {
         FontMetrics fm = g2.getFontMetrics();
 
         for (int i = 0; i < count; i++) {
-            String label = items.get(i);
+            String label = Lang.current(items.get(i));
             int segX = Math.round(pad + i * segW);
             int textW = fm.stringWidth(label);
             int textX = segX + (pillW - textW) / 2;

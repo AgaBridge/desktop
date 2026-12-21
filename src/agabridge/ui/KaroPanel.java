@@ -59,8 +59,8 @@ final class KaroPanel extends ScrollablePanel {
         playing = active;
         cover = artwork;
         play.setVisible(!track.isEmpty());
-        play.getAccessibleContext().setAccessibleName(playing ? "Duraklat" : "Oynat");
-        media.setToolTipText(track.isEmpty() ? "Medya denetimleri" : name + " · " + performer);
+        play.getAccessibleContext().setAccessibleName(playing ? Lang.text("Duraklat", "Pause") : Lang.text("Oynat", "Play"));
+        media.setToolTipText(track.isEmpty() ? Lang.text("Medya denetimleri", "Media controls") : name + " · " + performer);
         syncWave();
         media.repaint();
     }
@@ -73,21 +73,21 @@ final class KaroPanel extends ScrollablePanel {
     KaroPanel(Runnable details, Runnable openFiles, Runnable openClipboard, Runnable openScreen,
               Runnable openMouse, Runnable openGame, Runnable openNotifications, Runnable openSettings, Runnable togglePlay) {
         super(null);
-        pair = tile("Telefonunu bağla", "pair", details);
-        files = tile("Dosyalar", "files", openFiles);
-        clipboard = tile("Pano", "clip", openClipboard);
-        screen = tile("Ekran yansıtma", "screen", openScreen);
-        mouse = tile("Uzak fare", "mouse", openMouse);
-        game = tile("Oyun kolu", "game", openGame);
-        notifications = tile("Bildirimler", "alerts", openNotifications);
-        settings = tile("Ayarlar", "tune", openSettings);
-        media = tile("Medya", "media", details);
+        pair = tile(Lang.text("Telefonunu bağla", "Connect your phone"), "pair", details);
+        files = tile(Lang.text("Dosyalar", "Files"), "files", openFiles);
+        clipboard = tile(Lang.text("Pano", "Clipboard"), "clip", openClipboard);
+        screen = tile(Lang.text("Ekran yansıtma", "Screen mirroring"), "screen", openScreen);
+        mouse = tile(Lang.text("Uzak fare", "Remote mouse"), "mouse", openMouse);
+        game = tile(Lang.text("Oyun kolu", "Gamepad"), "game", openGame);
+        notifications = tile(Lang.text("Bildirimler", "Notifications"), "alerts", openNotifications);
+        settings = tile(Lang.text("Ayarlar", "Settings"), "tune", openSettings);
+        media = tile(Lang.text("Medya", "Media"), "media", details);
         media.setLayout(null);
         play.setOpaque(false);
         play.setBorderPainted(false);
         play.setContentAreaFilled(false);
         play.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        play.setToolTipText("Oynat / duraklat");
+        play.setToolTipText(Lang.text("Oynat / duraklat", "Play / pause"));
         play.setVisible(false);
         play.addActionListener(e -> togglePlay.run());
         media.add(play);
@@ -106,13 +106,13 @@ final class KaroPanel extends ScrollablePanel {
     void updateConnection(ConnectionState state) {
         connected = state.connected();
         device = state.connectedDeviceName();
-        pair.setText(connected ? "Bağlı cihaz: " + device : "Telefonunu bağla");
-        pair.setToolTipText(connected ? device + " · Kontrol merkezi" : "QR kodu, eşleştirme kodu veya Bluetooth");
+        pair.setText(connected ? Lang.text("Bağlı cihaz: ", "Connected device: ") + device : Lang.text("Telefonunu bağla", "Connect your phone"));
+        pair.setToolTipText(connected ? device + Lang.text(" · Kontrol merkezi", " · Control center") : Lang.text("QR kodu, eşleştirme kodu veya Bluetooth", "QR code, pairing code or Bluetooth"));
         boolean bt = connected && state.mode() == ConnectionMode.BLUETOOTH;
         network = bt ? "Bluetooth" : "Wi-Fi";
         screen.setEnabled(!bt);
-        screen.setToolTipText(bt ? "Yansıtma için Wi-Fi bağlantısı gerekli" : null);
-        media.setToolTipText(connected ? "Telefonun medya denetimlerini aç" : "Medya kontrolü için telefonunu bağla");
+        screen.setToolTipText(bt ? Lang.text("Yansıtma için Wi-Fi bağlantısı gerekli", "Wi-Fi required for mirroring") : null);
+        media.setToolTipText(connected ? Lang.text("Telefonun medya denetimlerini aç", "Open phone media controls") : Lang.text("Medya kontrolü için telefonunu bağla", "Connect your phone for media controls"));
         repaint();
     }
 
@@ -279,13 +279,13 @@ final class KaroPanel extends ScrollablePanel {
                     int room = w * 55 / 100 - p;
                     draw(g, art, w * 55 / 100, h / 16, w * 44 / 100, h * 7 / 8);
                     g.setColor(INK);
-                    label(g, connected ? "Bağlı cihaz" : "Telefonunu", p, p + title, room, title);
-                    label(g, connected ? device : "bağla", p, p + title * 2, room, title);
+                    label(g, connected ? Lang.text("Bağlı cihaz", "Connected device") : Lang.text("Telefonunu", "Connect"), p, p + title, room, title);
+                    label(g, connected ? device : Lang.text("bağla", "your phone"), p, p + title * 2, room, title);
                     int chipH = Math.min(Theme.scaled(35), h / 4), cy = h - p - chipH;
                     int chipSize = Math.min(Theme.scaled(13), Math.min(chipH * 2 / 5, room / 12));
-                    String action = connected ? network + (battery >= 0 ? "  ·  Pil %" + battery : "  ·  Bağlı") : "QR kodu göster";
+                    String action = connected ? network + (battery >= 0 ? (Lang.english() ? "  ·  Battery " + battery + "%" : "  ·  Pil %" + battery) : Lang.text("  ·  Bağlı", "  ·  Connected")) : Lang.text("QR kodu göster", "Show QR code");
                     if (connected && cy - (p + title*2) > Theme.scaled(36)) {
-                        label(g, "Kontrol merkezini aç  ↗", p, p+title*2+Theme.scaled(27), room, Theme.scaled(13));
+                        label(g, Lang.text("Kontrol merkezini aç  ↗", "Open control center  ↗"), p, p+title*2+Theme.scaled(27), room, Theme.scaled(13));
                     }
                     int icon = connected ? 0 : chipH * 2 / 3;
                     int chipW = Math.min(room, g.getFontMetrics(Theme.FONT_BODY_BOLD.deriveFont((float) chipSize))
@@ -328,7 +328,7 @@ final class KaroPanel extends ScrollablePanel {
                 } else if (this == screen && !narrow()) {
                     label(g, getText(), p, h / 2, w / 2 - p, Math.min(size, w / 20));
                     g.setColor(new Color(0xb9b5b0));
-                    label(g, "Telefon ekranını paylaş", p, h / 2 + Theme.scaled(21), w / 2 - p, Theme.scaled(12));
+                    label(g, Lang.text("Telefon ekranını paylaş", "Share phone screen"), p, h / 2 + Theme.scaled(21), w / 2 - p, Theme.scaled(12));
                     draw(g, art, w / 2, h / 12, w / 2 - p, h * 5 / 6);
                 } else {
                     int font = Math.min(size, Math.max(12, (w - 2 * p) / 8));

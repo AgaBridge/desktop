@@ -1,5 +1,7 @@
 package agabridge.service;
 
+import agabridge.Language;
+
 import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
 import java.io.FileOutputStream;
@@ -115,11 +117,11 @@ public final class IncomingFileReceiver {
                 deleteQuietly(previous.destPath);
             }
             if (incomingSessions.size() >= MAX_CONCURRENT_TRANSFERS) {
-                listener.onTransferError("Eşzamanlı dosya aktarımı sınırı aşıldı: " + safeName);
+                listener.onTransferError(Language.text("Eşzamanlı dosya aktarımı sınırı aşıldı: ", "Too many concurrent transfers: ") + safeName);
                 return;
             }
             if (expectedBytes > MAX_FILE_BYTES) {
-                listener.onTransferError("Dosya boyutu izin verilen sınırı (2 GB) aşıyor: " + safeName);
+                listener.onTransferError(Language.text("Dosya boyutu izin verilen sınırı (2 GB) aşıyor: ", "File exceeds the 2 GB limit: ") + safeName);
                 return;
             }
             try {
@@ -130,7 +132,7 @@ public final class IncomingFileReceiver {
                 incomingSessions.put(fileId, new IncomingSession(safeName, expectedBytes, dest, out));
                 listener.onTransferStarted(safeName, expectedBytes);
             } catch (Exception ex) {
-                listener.onTransferError("Dosya alınamadı: " + ex.getMessage());
+                listener.onTransferError(Language.text("Dosya alınamadı: ", "Cannot receive file: ") + ex.getMessage());
             }
         });
     }
@@ -157,7 +159,7 @@ public final class IncomingFileReceiver {
             try {
                 byte[] bytes = Base64.getDecoder().decode(b64);
                 if (session.receivedBytes + bytes.length > MAX_FILE_BYTES) {
-                    throw new IOException("Dosya boyutu izin verilen sınırı (2 GB) aştı.");
+                    throw new IOException(Language.text("Dosya boyutu izin verilen sınırı (2 GB) aştı.", "File exceeds the 2 GB limit."));
                 }
                 session.outputStream.write(bytes);
                 session.receivedBytes += bytes.length;
@@ -173,7 +175,7 @@ public final class IncomingFileReceiver {
                 incomingSessions.remove(fileId);
                 closeQuietly(session.outputStream);
                 deleteQuietly(session.destPath);
-                listener.onTransferError("Dosya alma hatası: " + ex.getMessage());
+                listener.onTransferError(Language.text("Dosya alma hatası: ", "File receive error: ") + ex.getMessage());
             }
         });
     }
@@ -196,7 +198,7 @@ public final class IncomingFileReceiver {
             boolean ok = false;
             try (var stream = session.outputStream) {
                 if (session.totalBytes > 0 && session.receivedBytes != session.totalBytes) {
-                    throw new IOException("Dosya beklenen boyutta alınamadı.");
+                    throw new IOException(Language.text("Dosya beklenen boyutta alınamadı.", "Unexpected file size."));
                 }
                 stream.flush();
                 ok = true;
@@ -327,7 +329,7 @@ public final class IncomingFileReceiver {
         Path normalizedDir = dir.toAbsolutePath().normalize();
         Path candidate = normalizedDir.resolve(fileName).normalize();
         if (!candidate.startsWith(normalizedDir) || candidate.equals(normalizedDir)) {
-            throw new IOException("Geçersiz dosya yolu: " + fileName);
+            throw new IOException(Language.text("Geçersiz dosya yolu: ", "Invalid file path: ") + fileName);
         }
         if (!Files.exists(candidate)) {
             return candidate;
@@ -343,7 +345,7 @@ public final class IncomingFileReceiver {
         }
         Path timed = normalizedDir.resolve(System.currentTimeMillis() + "_" + fileName).normalize();
         if (!timed.startsWith(normalizedDir)) {
-            throw new IOException("Geçersiz dosya yolu: " + fileName);
+            throw new IOException(Language.text("Geçersiz dosya yolu: ", "Invalid file path: ") + fileName);
         }
         return timed;
     }

@@ -18,9 +18,9 @@ if exist "%PROJECT_DIR%\build\distributions\AgaBridge" rmdir /s /q "%PROJECT_DIR
 jpackage ^
     --type app-image ^
     --name AgaBridge ^
-    --app-version 0.1.1 ^
+    --app-version 0.1.2 ^
     --input "%PROJECT_DIR%\build\install\AgaBridge\lib" ^
-    --main-jar AgaBridge-0.1.1.jar ^
+    --main-jar AgaBridge-0.1.2.jar ^
     --main-class agabridge.Main ^
     --dest "%PROJECT_DIR%\build\distributions" ^
     --java-options "-Dfile.encoding=UTF-8" ^

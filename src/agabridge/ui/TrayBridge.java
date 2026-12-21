@@ -67,6 +67,7 @@ public final class TrayBridge {
             #!/usr/bin/env python3
             import json
             import signal
+            import os
             import sys
             import threading
             import time
@@ -82,6 +83,7 @@ public final class TrayBridge {
 
 
             def main():
+                english = os.environ.get("AGABRIDGE_LANG", "en") == "en"
                 if len(sys.argv) < 2:
                     sys.exit(1)
 
@@ -95,6 +97,7 @@ public final class TrayBridge {
                 app.setDesktopFileName("agabridge")
                 app.setQuitOnLastWindowClosed(False)
 
+                # Oturum acilisinda KDE/masaüstü sistem tepsisi hazir olana kadar kisa sure bekle.
                 tray_ready = QSystemTrayIcon.isSystemTrayAvailable()
                 if not tray_ready:
                     for _ in range(20):
@@ -120,19 +123,19 @@ public final class TrayBridge {
                 keep_refs = []
                 clipboard_refs = []
 
-                home_action = QAction("Ana sayfa", menu)
+                home_action = QAction(("Home" if english else "Ana sayfa"), menu)
                 home_action.triggered.connect(lambda _checked=False: print("OPEN:HOME", flush=True))
                 menu.addAction(home_action)
                 keep_refs.append(home_action)
 
-                clipboard_menu = menu.addMenu("Pano")
+                clipboard_menu = menu.addMenu(("Clipboard" if english else "Pano"))
                 keep_refs.append(clipboard_menu)
 
                 def rebuild_clipboard_menu(items):
                     clipboard_menu.clear()
                     clipboard_refs.clear()
 
-                    open_clip_action = QAction("Panoyu aç", clipboard_menu)
+                    open_clip_action = QAction(("Open clipboard" if english else "Panoyu aç"), clipboard_menu)
                     open_clip_action.triggered.connect(lambda _checked=False: print("OPEN:CLIPBOARD", flush=True))
                     clipboard_menu.addAction(open_clip_action)
                     clipboard_refs.append(open_clip_action)
@@ -140,7 +143,7 @@ public final class TrayBridge {
                     clipboard_menu.addSeparator()
 
                     if not items:
-                        empty_action = QAction("Pano geçmişi boş", clipboard_menu)
+                        empty_action = QAction(("Clipboard history is empty" if english else "Pano geçmişi boş"), clipboard_menu)
                         empty_action.setEnabled(False)
                         clipboard_menu.addAction(empty_action)
                         clipboard_refs.append(empty_action)
@@ -157,24 +160,26 @@ public final class TrayBridge {
 
                 rebuild_clipboard_menu([])
 
+                page_actions = []
                 other_pages = [
-                    ("Dosyalar", "FILES"),
-                    ("Bildirimler", "NOTIFICATIONS"),
-                    ("Ekran yansıtma", "SCREEN"),
-                    ("Uzak fare", "MOUSE"),
-                    ("Oyun kolu", "GAMEPAD"),
-                    ("Ayarlar", "SETTINGS"),
+                    ("Files", "Dosyalar", "FILES"),
+                    ("Notifications", "Bildirimler", "NOTIFICATIONS"),
+                    ("Screen mirroring", "Ekran yansıtma", "SCREEN"),
+                    ("Remote mouse", "Uzak fare", "MOUSE"),
+                    ("Gamepad", "Oyun kolu", "GAMEPAD"),
+                    ("Settings", "Ayarlar", "SETTINGS"),
                 ]
 
-                for label, page_id in other_pages:
-                    action = QAction(label, menu)
+                for en, tr, page_id in other_pages:
+                    action = QAction(en if english else tr, menu)
+                    page_actions.append((action, en, tr))
                     action.triggered.connect(lambda _checked=False, p=page_id: print(f"OPEN:{p}", flush=True))
                     menu.addAction(action)
                     keep_refs.append(action)
 
                 menu.addSeparator()
 
-                exit_action = QAction("Çıkış", menu)
+                exit_action = QAction(("Quit" if english else "Çıkış"), menu)
 
                 def handle_exit(_checked=False):
                     print("EXIT", flush=True)
@@ -200,7 +205,16 @@ public final class TrayBridge {
                 bridge = StdinBridge()
 
                 def on_command(line):
-                    if line.startswith("TOOLTIP:"):
+                    nonlocal english
+                    if line in ("LANG:tr", "LANG:en"):
+                        english = line == "LANG:en"
+                        home_action.setText("Home" if english else "Ana sayfa")
+                        clipboard_menu.setTitle("Clipboard" if english else "Pano")
+                        for action, en, tr in page_actions:
+                            action.setText(en if english else tr)
+                        exit_action.setText("Quit" if english else "Çıkış")
+                        # The desktop sends HISTORY_JSON immediately after changing language.
+                    elif line.startswith("TOOLTIP:"):
                         tray.setToolTip(line[8:])
                     elif line.startswith("ICON:"):
                         tray.setIcon(QIcon(line[5:]))
@@ -217,7 +231,7 @@ public final class TrayBridge {
                             if isinstance(data, dict):
                                 title = str(data.get("title", "AgaBridge"))
                                 body = str(data.get("body", ""))
-                                tray.showMessage(title, body, QSystemTrayIcon.MessageIcon.Information, 8000)
+                                tray.showMessage(title, body, tray.icon(), 8000)
                         except Exception:
                             pass
                     elif line == "QUIT":
@@ -260,7 +274,7 @@ public final class TrayBridge {
     private DarkTrayPopup darkTrayPopup;
     private volatile List<ClipboardItem> latestHistory = Collections.emptyList();
     private volatile boolean latestConnected = false;
-    private volatile String latestStatusText = "Bağlantı bekleniyor";
+    private volatile String latestStatusText = Lang.text("Bağlantı bekleniyor", "Waiting for connection");
     private boolean active = false;
     private boolean disposed = false;
 
@@ -287,6 +301,20 @@ public final class TrayBridge {
         return active;
     }
 
+    synchronized void refreshLanguage() {
+        if (nativeWriter != null) {
+            nativeWriter.println(Lang.english() ? "LANG:en" : "LANG:tr");
+            nativeWriter.flush();
+        }
+        PopupMenu menu = awtTrayIcon == null ? null : awtTrayIcon.getPopupMenu();
+        if (menu != null) {
+            for (int i = 0; i < menu.getItemCount(); i++) {
+                MenuItem item = menu.getItem(i);
+                item.setLabel(Lang.current(item.getLabel()));
+            }
+        }
+    }
+
     synchronized void refreshAccentIcon() {
         if (disposed) return;
         if (nativeWriter != null) {
@@ -294,7 +322,7 @@ public final class TrayBridge {
                 nativeWriter.println("ICON:" + writeCurrentNativeIcon());
                 nativeWriter.flush();
             } catch (IOException ex) {
-                System.err.println("AgaBridge tepsi simgesi güncellenemedi: " + ex.getMessage());
+                System.err.println(Lang.text("AgaBridge tepsi simgesi güncellenemedi: ", "Cannot update tray icon: ") + ex.getMessage());
             }
         }
         if (awtTrayIcon != null) {
@@ -308,7 +336,7 @@ public final class TrayBridge {
         Path path = Path.of(System.getProperty("user.home"), ".agabridge",
                 "tray-icon-" + Theme.accent.name().toLowerCase(Locale.ROOT) + ".png");
         // Distinct paths prevent Qt from reusing the previous palette's cached pixmap.
-        AppLogo.writeThemedTrayIconPng(path);
+        AppLogo.writeTrayIconPng(path);
         return path;
     }
 
@@ -329,7 +357,7 @@ public final class TrayBridge {
     public void setConnectionStatus(boolean connected, String statusText) {
         this.latestConnected = connected;
         this.latestStatusText = (statusText == null || statusText.isBlank())
-                ? (connected ? "Bağlı" : "Bağlantı bekleniyor")
+                ? (connected ? Lang.text("Bağlı", "Connected") : Lang.text("Bağlantı bekleniyor", "Waiting for connection"))
                 : statusText;
     }
 
@@ -429,8 +457,9 @@ public final class TrayBridge {
                     "python3",
                     helperPath.toString(),
                     iconPath.toString(),
-                    "AgaBridge — Bağlantı bekleniyor"
+                    Lang.text("AgaBridge — Bağlantı bekleniyor", "AgaBridge — Waiting for connection")
             );
+            pb.environment().put("AGABRIDGE_LANG", Lang.english() ? "en" : "tr");
             pb.redirectErrorStream(false);
             Process proc = pb.start();
 
@@ -538,21 +567,21 @@ public final class TrayBridge {
             PopupMenu awtMenu = null;
             if (!useDarkSwingMenu) {
                 awtMenu = new PopupMenu();
-                awtMenu.add(createAwtItem("Ana sayfa", "HOME"));
+                awtMenu.add(createAwtItem(Lang.text("Ana sayfa", "Home"), "HOME"));
 
-                awtClipboardMenu = new Menu("Pano");
+                awtClipboardMenu = new Menu(Lang.text("Pano", "Clipboard"));
                 rebuildAwtClipboardMenu(null, 0);
                 awtMenu.add(awtClipboardMenu);
 
-                awtMenu.add(createAwtItem("Dosyalar", "FILES"));
-                awtMenu.add(createAwtItem("Bildirimler", "NOTIFICATIONS"));
-                awtMenu.add(createAwtItem("Ekran yansıtma", "SCREEN"));
-                awtMenu.add(createAwtItem("Uzak fare", "MOUSE"));
-                awtMenu.add(createAwtItem("Oyun kolu", "GAMEPAD"));
-                awtMenu.add(createAwtItem("Ayarlar", "SETTINGS"));
+                awtMenu.add(createAwtItem(Lang.text("Dosyalar", "Files"), "FILES"));
+                awtMenu.add(createAwtItem(Lang.text("Bildirimler", "Notifications"), "NOTIFICATIONS"));
+                awtMenu.add(createAwtItem(Lang.text("Ekran yansıtma", "Screen mirroring"), "SCREEN"));
+                awtMenu.add(createAwtItem(Lang.text("Uzak fare", "Remote mouse"), "MOUSE"));
+                awtMenu.add(createAwtItem(Lang.text("Oyun kolu", "Gamepad"), "GAMEPAD"));
+                awtMenu.add(createAwtItem(Lang.text("Ayarlar", "Settings"), "SETTINGS"));
                 awtMenu.addSeparator();
 
-                MenuItem exitItem = new MenuItem("Çıkış");
+                MenuItem exitItem = new MenuItem(Lang.text("Çıkış", "Quit"));
                 exitItem.addActionListener(e -> onExitRequested.run());
                 awtMenu.add(exitItem);
             }
@@ -562,7 +591,7 @@ public final class TrayBridge {
             int iconH = Math.max(32, traySize.height * 2);
             awtTrayIcon = new TrayIcon(
                     AppLogo.createTrayIconImage(iconW, iconH),
-                    "AgaBridge — Bağlantı bekleniyor",
+                    Lang.text("AgaBridge — Bağlantı bekleniyor", "AgaBridge — Waiting for connection"),
                     awtMenu
             );
             awtTrayIcon.setImageAutoSize(true);
@@ -627,7 +656,6 @@ public final class TrayBridge {
     private final class DarkTrayPopup extends JDialog {
         private static final int MAX_QUICK_CLIPBOARD = 5;
         private final JPanel card;
-        private final Image miniLogo = AppLogo.createTrayIconImage(32, 32);
         private long lastShownAtMs = 0L;
 
         DarkTrayPopup() {
@@ -688,6 +716,7 @@ public final class TrayBridge {
             header.setBorder(new EmptyBorder(4, 8, 6, 8));
             header.setAlignmentX(Component.LEFT_ALIGNMENT);
 
+            Image miniLogo = AppLogo.createTrayIconImage(32, 32);
             JComponent logoIcon = new JComponent() {
                 @Override
                 public Dimension getPreferredSize() {
@@ -724,18 +753,18 @@ public final class TrayBridge {
             card.add(header);
             card.add(divider());
 
-            card.add(menuRow("Ana sayfa", null, false, () -> onOpenPage.accept("HOME")));
-            card.add(menuRow("Pano", null, false, () -> onOpenPage.accept("CLIPBOARD")));
-            card.add(menuRow("Dosyalar", null, false, () -> onOpenPage.accept("FILES")));
-            card.add(menuRow("Bildirimler", null, false, () -> onOpenPage.accept("NOTIFICATIONS")));
-            card.add(menuRow("Ekran yansıtma", null, false, () -> onOpenPage.accept("SCREEN")));
-            card.add(menuRow("Uzak fare", null, false, () -> onOpenPage.accept("MOUSE")));
-            card.add(menuRow("Oyun kolu", null, false, () -> onOpenPage.accept("GAMEPAD")));
-            card.add(menuRow("Ayarlar", null, false, () -> onOpenPage.accept("SETTINGS")));
+            card.add(menuRow(Lang.text("Ana sayfa", "Home"), null, false, () -> onOpenPage.accept("HOME")));
+            card.add(menuRow(Lang.text("Pano", "Clipboard"), null, false, () -> onOpenPage.accept("CLIPBOARD")));
+            card.add(menuRow(Lang.text("Dosyalar", "Files"), null, false, () -> onOpenPage.accept("FILES")));
+            card.add(menuRow(Lang.text("Bildirimler", "Notifications"), null, false, () -> onOpenPage.accept("NOTIFICATIONS")));
+            card.add(menuRow(Lang.text("Ekran yansıtma", "Screen mirroring"), null, false, () -> onOpenPage.accept("SCREEN")));
+            card.add(menuRow(Lang.text("Uzak fare", "Remote mouse"), null, false, () -> onOpenPage.accept("MOUSE")));
+            card.add(menuRow(Lang.text("Oyun kolu", "Gamepad"), null, false, () -> onOpenPage.accept("GAMEPAD")));
+            card.add(menuRow(Lang.text("Ayarlar", "Settings"), null, false, () -> onOpenPage.accept("SETTINGS")));
 
             if (history != null && !history.isEmpty()) {
                 card.add(divider());
-                JLabel clipHead = new JLabel("Son kopyalananlar");
+                JLabel clipHead = new JLabel(Lang.text("Son kopyalananlar", "Recent copies"));
                 clipHead.setFont(Theme.uiFont(java.awt.Font.PLAIN, 10));
                 clipHead.setForeground(Theme.TEXT_MUTED);
                 clipHead.setBorder(new EmptyBorder(3, 10, 3, 10));
@@ -749,7 +778,7 @@ public final class TrayBridge {
                     if (preview.length() > 34) {
                         preview = preview.substring(0, 33) + "…";
                     }
-                    card.add(menuRow(preview, "Kopyala", false, () -> {
+                    card.add(menuRow(preview, Lang.text("Kopyala", "Copy"), false, () -> {
                         if (onCopyClipboardItem != null) {
                             onCopyClipboardItem.accept(idx);
                         }
@@ -758,7 +787,7 @@ public final class TrayBridge {
             }
 
             card.add(divider());
-            card.add(menuRow("Çıkış", null, true, onExitRequested));
+            card.add(menuRow(Lang.text("Çıkış", "Quit"), null, true, onExitRequested));
             card.revalidate();
             card.repaint();
         }
@@ -874,10 +903,10 @@ public final class TrayBridge {
 
     private void rebuildAwtClipboardMenu(List<ClipboardItem> items, int count) {
         awtClipboardMenu.removeAll();
-        awtClipboardMenu.add(createAwtItem("Panoyu aç", "CLIPBOARD"));
+        awtClipboardMenu.add(createAwtItem(Lang.text("Panoyu aç", "Open clipboard"), "CLIPBOARD"));
         awtClipboardMenu.addSeparator();
         if (items == null || count == 0) {
-            MenuItem empty = new MenuItem("Pano geçmişi boş");
+            MenuItem empty = new MenuItem(Lang.text("Pano geçmişi boş", "Clipboard history is empty"));
             empty.setEnabled(false);
             awtClipboardMenu.add(empty);
             return;

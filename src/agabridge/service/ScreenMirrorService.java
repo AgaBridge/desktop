@@ -1,5 +1,7 @@
 package agabridge.service;
 
+import agabridge.Language;
+
 import agabridge.protocol.SessionCrypto;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferByte;
@@ -177,16 +179,16 @@ public final class ScreenMirrorService {
             closeQuietly(socket);
             boolean win = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
             String hint = win
-                    ? "H.264 çözümü için sistemde ffmpeg bulunamadı (kurulum için: winget install Gyan.FFmpeg)."
-                    : "H.264 çözümü için sistemde ffmpeg bulunamadı.";
+                    ? Language.text("H.264 çözümü için sistemde ffmpeg bulunamadı (kurulum için: winget install Gyan.FFmpeg).", "ffmpeg is required for H.264 decoding. Install with winget install Gyan.FFmpeg.")
+                    : Language.text("H.264 çözümü için sistemde ffmpeg bulunamadı.", "ffmpeg is required for H.264 decoding.");
             notifyError(hint);
-            notifyStopped("ffmpeg eksik");
+            notifyStopped(Language.text("ffmpeg eksik", "ffmpeg missing"));
             return;
         }
 
         activeSocket = socket;
         streaming = true;
-        String stopReason = "Ekran yansıtma durduruldu.";
+        String stopReason = Language.text("Ekran yansıtma durduruldu.", "Screen mirroring stopped.");
         DecoderSession decoder = null;
 
         boolean cleanEnd = false;
@@ -199,23 +201,23 @@ public final class ScreenMirrorService {
                 try {
                     bodyLen = dis.readInt();
                 } catch (EOFException eof) {
-                    stopReason = "Yayın sona erdi.";
+                    stopReason = Language.text("Yayın sona erdi.", "Stream ended.");
                     cleanEnd = true;
                     break;
                 }
 
                 if (bodyLen == 0) {
-                    stopReason = "Yayın durduruldu.";
+                    stopReason = Language.text("Yayın durduruldu.", "Stream stopped.");
                     cleanEnd = true;
                     break;
                 }
                 if (bodyLen < 24 || bodyLen > MAX_PACKET_BYTES) {
-                    throw new IOException("Geçersiz video paket boyutu: " + bodyLen);
+                    throw new IOException(Language.text("Geçersiz video paket boyutu: ", "Invalid video packet size: ") + bodyLen);
                 }
 
                 long seq = dis.readLong();
                 if (seq <= lastSeq) {
-                    throw new IOException("Geçersiz veya tekrarlanan video paketi reddedildi.");
+                    throw new IOException(Language.text("Geçersiz veya tekrarlanan video paketi reddedildi.", "Invalid or duplicate video packet rejected."));
                 }
                 byte[] cipher = new byte[bodyLen - 8];
                 dis.readFully(cipher);
@@ -268,15 +270,15 @@ public final class ScreenMirrorService {
                     }
                     decoder.writeH264(plain, 1, plain.length - 1);
                 } else if (kind == KIND_END) {
-                    stopReason = "Yayın telefon tarafından durduruldu.";
+                    stopReason = Language.text("Yayın telefon tarafından durduruldu.", "Phone stopped streaming.");
                     cleanEnd = true;
                     break;
                 }
             }
         } catch (Exception ex) {
             if (gen == streamGeneration.get() && streaming) {
-                stopReason = "Ekran akışı kesildi: " + ex.getMessage();
-                notifyError("Ekran akışı kesildi: " + ex.getMessage());
+                stopReason = Language.text("Ekran akışı kesildi: ", "Screen stream interrupted: ") + ex.getMessage();
+                notifyError(Language.text("Ekran akışı kesildi: ", "Screen stream interrupted: ") + ex.getMessage());
             }
         } finally {
             if (decoder != null) {
@@ -453,7 +455,7 @@ public final class ScreenMirrorService {
                         int n = stdout.read(dst, readTotal, frameBytes - readTotal);
                         if (n < 0) {
                             if (!anyFrame && !closed && !lastStderr.isBlank()) {
-                                notifyError("ffmpeg çözüm hatası: " + lastStderr);
+                                notifyError(Language.text("ffmpeg çözüm hatası: ", "ffmpeg decoding error: ") + lastStderr);
                             }
                             return;
                         }

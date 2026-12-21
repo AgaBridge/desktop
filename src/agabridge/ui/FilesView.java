@@ -105,7 +105,7 @@ public class FilesView extends JPanel {
         setLayout(new BorderLayout(0, 14));
         setBorder(new EmptyBorder(4, 22, 20, 22));
 
-        JPanel sender = Karo.stack(Karo.hero("Dosyalar", "Telefona dosya gönder", "files"), buildSenderCard());
+        JPanel sender = Karo.stack(Karo.hero(Lang.text("Dosyalar", "Files"), Lang.text("Telefona dosya gönder", "Send a file to phone"), "files"), buildSenderCard());
         add(Karo.columns(sender, buildHistorySection(), .43, 780));
     }
 
@@ -116,10 +116,10 @@ public class FilesView extends JPanel {
                 SwingUtilities.invokeLater(() -> {
                     if (!transferring) {
                         progressBar.setValue(0);
-                        progressBar.setString("Alınıyor: " + fileName + " (%0)");
+                        progressBar.setString(Lang.text("Alınıyor: ", "Receiving: ") + fileName + " (%0)");
                         showProgress(true);
                     }
-                    feedbackConsumer.accept("Telefondan dosya alınıyor: " + fileName);
+                    feedbackConsumer.accept(Lang.text("Telefondan dosya alınıyor: ", "Receiving file from phone: ") + fileName);
                 });
             }
 
@@ -128,7 +128,7 @@ public class FilesView extends JPanel {
                 SwingUtilities.invokeLater(() -> {
                     if (!transferring) {
                         progressBar.setValue(percent);
-                        progressBar.setString("Alınıyor: " + fileName + " (" + percent + "% • "
+                        progressBar.setString(Lang.text("Alınıyor: ", "Receiving: ") + fileName + " (" + percent + "% • "
                                 + formatSize(receivedBytes) + " / " + formatSize(expectedBytes) + ")");
                         showProgress(true);
                     }
@@ -138,7 +138,7 @@ public class FilesView extends JPanel {
             @Override
             public void onTransferCompleted(String fileName, long finalBytes, Path savedPath, boolean success) {
                 boolean logged = saveHistoryRecord(new Entry(fileName, finalBytes, Direction.INCOMING,
-                        success ? "Tamamlandı" : "Başarısız", System.currentTimeMillis(), success ? savedPath : null));
+                        success ? Lang.text("Tamamlandı", "Completed") : Lang.text("Başarısız", "Failed"), System.currentTimeMillis(), success ? savedPath : null));
                 SwingUtilities.invokeLater(() -> {
                     if (!transferring) {
                         showProgress(false);
@@ -146,8 +146,8 @@ public class FilesView extends JPanel {
                     refreshHistory();
                     String message = success
                             ? fileName + " kaydedildi: " + savedPath
-                            : fileName + " kaydedilirken hata oluştu.";
-                    feedbackConsumer.accept(message + (logged ? "" : " Aktarım geçmişi diske yazılamadı."));
+                            : fileName + Lang.text(" kaydedilirken hata oluştu.", " could not be saved.");
+                    feedbackConsumer.accept(message + (logged ? "" : Lang.text(" Aktarım geçmişi diske yazılamadı.", " Could not save transfer history.")));
                 });
             }
 
@@ -177,7 +177,7 @@ public class FilesView extends JPanel {
             historyStore.append(record);
             return true;
         } catch (java.io.IOException ex) {
-            System.err.println("Aktarım geçmişi kaydedilemedi: " + ex.getMessage());
+            System.err.println(Lang.text("Aktarım geçmişi kaydedilemedi: ", "Could not save transfer history: ") + ex.getMessage());
             return false;
         }
     }
@@ -217,19 +217,19 @@ public class FilesView extends JPanel {
 
         JComponent upload = Karo.art("files", 112, 86);
 
-        selectedFileLabel = new JLabel("Dosyayı buraya bırak", SwingConstants.CENTER);
+        selectedFileLabel = new JLabel(Lang.text("Dosyayı buraya bırak", "Drop a file here"), SwingConstants.CENTER);
         selectedFileLabel.putClientProperty("html.disable", Boolean.TRUE);
         selectedFileLabel.setFont(Theme.FONT_BODY_BOLD);
         selectedFileLabel.setForeground(Theme.TEXT_PRIMARY);
         selectedFileLabel.setMinimumSize(new Dimension(0, 0));
 
-        selectedSizeLabel = new JLabel("veya seçmek için tıkla", SwingConstants.CENTER);
+        selectedSizeLabel = new JLabel(Lang.text("veya seçmek için tıkla", "or click to browse"), SwingConstants.CENTER);
         selectedSizeLabel.putClientProperty("html.disable", Boolean.TRUE);
         selectedSizeLabel.setFont(Theme.FONT_SMALL);
         selectedSizeLabel.setForeground(Theme.TEXT_MUTED);
         selectedSizeLabel.setMinimumSize(new Dimension(0, 0));
 
-        removeFileBtn = new StyledButton("Seçimi kaldır", Theme.BG_CARD_ALT, Theme.DANGER_HOVER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
+        removeFileBtn = new StyledButton(Lang.text("Seçimi kaldır", "Clear selection"), Theme.BG_CARD_ALT, Theme.DANGER_HOVER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
         removeFileBtn.setMargin(new Insets(4, 12, 4, 12));
         removeFileBtn.setMinHeight(28);
         removeFileBtn.setVisible(false);
@@ -286,10 +286,10 @@ public class FilesView extends JPanel {
         JPanel actions = new JPanel(new java.awt.GridLayout(1, 2, 8, 0));
         actions.setOpaque(false);
 
-        chooseBtn = new StyledButton("Dosya seç", Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
+        chooseBtn = new StyledButton(Lang.text("Dosya seç", "Choose file"), Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
         chooseBtn.addActionListener(e -> openFileChooser());
 
-        sendBtn = new StyledButton("Gönder", Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG, 10, Theme.FONT_SMALL);
+        sendBtn = new StyledButton(Lang.text("Gönder", "Send"), Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG, 10, Theme.FONT_SMALL);
         sendBtn.setEnabled(false);
         sendBtn.addActionListener(e -> startSend());
 
@@ -314,18 +314,18 @@ public class FilesView extends JPanel {
         JPanel headRow = new JPanel(new BorderLayout(12, 0));
         headRow.setOpaque(false);
 
-        JLabel title = new JLabel("Aktarım geçmişi");
+        JLabel title = new JLabel(Lang.text("Aktarım geçmişi", "Transfer history"));
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
 
         Path incomingDir = IncomingFileReceiver.resolveIncomingDir();
-        JLabel savePathInfo = new JLabel("Klasörü aç  ↗", SwingConstants.RIGHT);
+        JLabel savePathInfo = new JLabel(Lang.text("Klasörü aç  ↗", "Open folder  ↗"), SwingConstants.RIGHT);
         savePathInfo.putClientProperty("html.disable", Boolean.TRUE);
         savePathInfo.setFont(Theme.FONT_SMALL);
         savePathInfo.setForeground(Theme.TEXT_MUTED);
         savePathInfo.setMinimumSize(new Dimension(0, 0));
         savePathInfo.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        savePathInfo.setToolTipText("Gelen dosyalar klasörünü aç: " + incomingDir);
+        savePathInfo.setToolTipText(Lang.text("Gelen dosyalar klasörünü aç: ", "Open received files folder: ") + incomingDir);
         savePathInfo.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -351,7 +351,7 @@ public class FilesView extends JPanel {
         historyListPanel.setLayout(new BoxLayout(historyListPanel, BoxLayout.Y_AXIS));
         historyListPanel.setBorder(new EmptyBorder(0, 0, 4, 4));
 
-        history = new Karo.History(historyListPanel, "files", "Aktarım yok", "Gönderilen ve alınan dosyalar burada görünür.");
+        history = new Karo.History(historyListPanel, "files", Lang.text("Aktarım yok", "No transfers"), Lang.text("Gönderilen ve alınan dosyalar burada görünür.", "Sent and received files appear here."));
         section.add(headRow, BorderLayout.NORTH);
         section.add(history, BorderLayout.CENTER);
         refreshHistory();
@@ -364,13 +364,13 @@ public class FilesView extends JPanel {
             Files.createDirectories(dir);
             openReceivedTarget(dir.toFile(), false);
         } catch (Exception ex) {
-            feedbackConsumer.accept("Klasör açılamadı: " + ex.getMessage());
+            feedbackConsumer.accept(Lang.text("Klasör açılamadı: ", "Cannot open folder: ") + ex.getMessage());
         }
     }
 
     void openFileChooser() {
         if (transferring) return;
-        File chosen = chooseFile("Gönderilecek dosyayı seç", FileDialog.LOAD, null);
+        File chosen = chooseFile(Lang.text("Gönderilecek dosyayı seç", "Choose a file to send"), FileDialog.LOAD, null);
         if (chosen != null && chosen.isFile()) {
             setSelectedFile(chosen);
         }
@@ -408,13 +408,13 @@ public class FilesView extends JPanel {
         }
         this.selectedFile = null;
         dropZone.setHasFile(false);
-        selectedFileLabel.setText("Dosyayı buraya bırak");
+        selectedFileLabel.setText(Lang.text("Dosyayı buraya bırak", "Drop a file here"));
         selectedFileLabel.setToolTipText(null);
-        selectedSizeLabel.setText("veya seçmek için tıkla");
+        selectedSizeLabel.setText(Lang.text("veya seçmek için tıkla", "or click to browse"));
         selectedSizeLabel.setToolTipText(null);
         removeFileBtn.setVisible(false);
         sendBtn.setEnabled(false);
-        feedbackConsumer.accept("Seçili dosya kaldırıldı.");
+        feedbackConsumer.accept(Lang.text("Seçili dosya kaldırıldı.", "Selected file removed."));
     }
 
     private void startSend() {
@@ -422,7 +422,7 @@ public class FilesView extends JPanel {
             return;
         }
         if (!transport.getState().connected()) {
-            feedbackConsumer.accept("Dosya göndermek için önce telefona bağlanın.");
+            feedbackConsumer.accept(Lang.text("Dosya göndermek için önce telefona bağlanın.", "Connect your phone before sending a file."));
             return;
         }
 
@@ -432,7 +432,7 @@ public class FilesView extends JPanel {
         removeFileBtn.setEnabled(false);
         sendBtn.setEnabled(false);
         progressBar.setValue(0);
-        progressBar.setString("Başlatılıyor...");
+        progressBar.setString(Lang.text("Başlatılıyor...", "Starting..."));
         showProgress(true);
 
         transferExecutor.submit(() -> {
@@ -447,10 +447,10 @@ public class FilesView extends JPanel {
 
             boolean logged = saveHistoryRecord(new Entry(targetFile.getName(), targetFile.length(), Direction.OUTGOING,
                     switch (result) {
-                        case SAVED -> "Tamamlandı";
-                        case UNCONFIRMED -> "Onay alınamadı";
-                        case REJECTED -> "Karşı cihaz kaydedemedi";
-                        case SEND_FAILED -> "Gönderilemedi";
+                        case SAVED -> Lang.text("Tamamlandı", "Completed");
+                        case UNCONFIRMED -> Lang.text("Onay alınamadı", "No confirmation received");
+                        case REJECTED -> Lang.text("Karşı cihaz kaydedemedi", "Other device could not save");
+                        case SEND_FAILED -> Lang.text("Gönderilemedi", "Send failed");
                     }, System.currentTimeMillis(), null));
             SwingUtilities.invokeLater(() -> {
                 transferring = false;
@@ -460,7 +460,7 @@ public class FilesView extends JPanel {
                 showProgress(false);
 
                 refreshHistory();
-                if (!logged) feedbackConsumer.accept("Aktarım geçmişi diske yazılamadı.");
+                if (!logged) feedbackConsumer.accept(Lang.text("Aktarım geçmişi diske yazılamadı.", "Could not save transfer history."));
             });
         });
     }
@@ -470,7 +470,7 @@ public class FilesView extends JPanel {
         try {
             records = historyStore.snapshot();
         } catch (java.io.IOException ex) {
-            System.err.println("Aktarım geçmişi okunamadı: " + ex.getMessage());
+            System.err.println(Lang.text("Aktarım geçmişi okunamadı: ", "Could not read transfer history: ") + ex.getMessage());
             return;
         }
         historyListPanel.removeAll();
@@ -499,7 +499,7 @@ public class FilesView extends JPanel {
                 null,
                 new FlowLayout(FlowLayout.LEFT, 8, 3)
         );
-        JLabel badgeText = new JLabel(received ? "Alındı" : "Giden");
+        JLabel badgeText = new JLabel(received ? Lang.text("Alındı", "Received") : Lang.text("Giden", "Sent"));
         badgeText.setFont(Theme.FONT_SMALL);
         badgeText.setForeground(received ? Theme.PHONE_BADGE_FG : Theme.DESKTOP_BADGE_FG);
         badge.add(badgeText);
@@ -516,9 +516,18 @@ public class FilesView extends JPanel {
         nameLabel.setToolTipText(fullName);
         nameLabel.setMinimumSize(new Dimension(0, 0));
 
-        JLabel metaLabel = new JLabel(rec.status() + " • " + TIME_FORMAT.format(Instant.ofEpochMilli(rec.epochMs())));
+        // Both spellings exist in transfer histories written by earlier versions.
+        String status = switch (rec.status()) {
+            case "Completed", "Tamamlandı" -> Lang.text("Tamamlandı", "Completed");
+            case "Failed", "Başarısız" -> Lang.text("Başarısız", "Failed");
+            case "Onay alınamadı", "No confirmation received" -> Lang.text("Onay alınamadı", "No confirmation received");
+            case "Karşı cihaz kaydedemedi", "Other device could not save" -> Lang.text("Karşı cihaz kaydedemedi", "Other device could not save");
+            case "Gönderilemedi", "Send failed" -> Lang.text("Gönderilemedi", "Send failed");
+            default -> rec.status();
+        };
+        JLabel metaLabel = new JLabel(status + " • " + TIME_FORMAT.format(Instant.ofEpochMilli(rec.epochMs())));
         metaLabel.setFont(Theme.FONT_SMALL);
-        metaLabel.setForeground("Tamamlandı".equals(rec.status()) ? Theme.SUCCESS : Theme.DANGER);
+        metaLabel.setForeground(Lang.text("Tamamlandı", "Completed").equals(status) ? Theme.SUCCESS : Theme.DANGER);
 
         topLine.add(westWrap, BorderLayout.WEST);
         row.add(nameLabel, BorderLayout.NORTH);
@@ -533,19 +542,19 @@ public class FilesView extends JPanel {
             int btnH = Math.max(24, Theme.scaled(24));
             Insets btnIns = new Insets(Theme.scaled(3), Theme.scaled(9), Theme.scaled(3), Theme.scaled(9));
 
-            StyledButton openFileBtn = new StyledButton("Aç", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.TEXT_PRIMARY, 8, Theme.FONT_SMALL, Theme.BORDER);
+            StyledButton openFileBtn = new StyledButton(Lang.text("Aç", "Open"), Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.TEXT_PRIMARY, 8, Theme.FONT_SMALL, Theme.BORDER);
             openFileBtn.setMinHeight(btnH);
             openFileBtn.setMargin(btnIns);
             openFileBtn.addActionListener(e -> openReceivedTarget(receivedFile, false));
             actionBar.add(openFileBtn);
 
-            StyledButton saveAsBtn = new StyledButton("Kaydet", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.SUCCESS, 8, Theme.FONT_SMALL, Theme.BORDER);
+            StyledButton saveAsBtn = new StyledButton(Lang.text("Kaydet", "Save"), Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.SUCCESS, 8, Theme.FONT_SMALL, Theme.BORDER);
             saveAsBtn.setMinHeight(btnH);
             saveAsBtn.setMargin(btnIns);
             saveAsBtn.addActionListener(e -> saveReceivedCopy(receivedFile));
             actionBar.add(saveAsBtn);
 
-            StyledButton folderBtn = new StyledButton("Klasör", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.ACCENT, 8, Theme.FONT_SMALL, Theme.BORDER);
+            StyledButton folderBtn = new StyledButton(Lang.text("Klasör", "Folder"), Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.ACCENT, 8, Theme.FONT_SMALL, Theme.BORDER);
             folderBtn.setMinHeight(btnH);
             folderBtn.setMargin(btnIns);
             folderBtn.addActionListener(e -> openReceivedTarget(receivedFile, true));
@@ -553,7 +562,7 @@ public class FilesView extends JPanel {
 
             row.add(actionBar, BorderLayout.SOUTH);
         } else if (received && receivedFile != null) {
-            JLabel missing = new JLabel("Dosya artık bu konumda değil.");
+            JLabel missing = new JLabel(Lang.text("Dosya artık bu konumda değil.", "File no longer here."));
             missing.setFont(Theme.FONT_SMALL);
             missing.setForeground(Theme.TEXT_MUTED);
             row.add(missing, BorderLayout.SOUTH);
@@ -579,7 +588,7 @@ public class FilesView extends JPanel {
 
     private void openReceivedTarget(File file, boolean openFolderOnly) {
         if (file == null || !file.exists()) {
-            feedbackConsumer.accept("Dosya bulunamadı.");
+            feedbackConsumer.accept(Lang.text("Dosya bulunamadı.", "File not found."));
             return;
         }
         File folder = file.getParentFile() != null ? file.getParentFile() : file;
@@ -609,20 +618,20 @@ public class FilesView extends JPanel {
                 java.awt.Desktop.getDesktop().open(target);
                 return;
             }
-            feedbackConsumer.accept("Dosya konumu: " + target.getAbsolutePath());
+            feedbackConsumer.accept(Lang.text("Dosya konumu: ", "File location: ") + target.getAbsolutePath());
         } catch (Exception ex) {
-            feedbackConsumer.accept("Açılamadı (" + target.getAbsolutePath() + "): " + ex.getMessage());
+            feedbackConsumer.accept(Lang.text("Açılamadı (", "Could not open (") + target.getAbsolutePath() + "): " + ex.getMessage());
         }
     }
 
     private void saveReceivedCopy(File source) {
         if (source == null || !source.isFile()) {
-            feedbackConsumer.accept("Kaynak dosya bulunamadı.");
+            feedbackConsumer.accept(Lang.text("Kaynak dosya bulunamadı.", "Source file not found."));
             return;
         }
         Path parentDir = IncomingFileReceiver.resolveIncomingDir().getParent();
         File initial = new File(parentDir != null ? parentDir.toFile() : source.getParentFile(), source.getName());
-        File dest = chooseFile("Farklı kaydet", FileDialog.SAVE, initial);
+        File dest = chooseFile(Lang.text("Farklı kaydet", "Save as"), FileDialog.SAVE, initial);
         if (dest != null) {
             transferExecutor.submit(() -> {
                 try {
@@ -630,9 +639,9 @@ public class FilesView extends JPanel {
                         Files.createDirectories(dest.getParentFile().toPath());
                     }
                     Files.copy(source.toPath(), dest.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    SwingUtilities.invokeLater(() -> feedbackConsumer.accept("Kopyalandı: " + dest.getAbsolutePath()));
+                    SwingUtilities.invokeLater(() -> feedbackConsumer.accept(Lang.text("Kopyalandı: ", "Copied: ") + dest.getAbsolutePath()));
                 } catch (Exception ex) {
-                    SwingUtilities.invokeLater(() -> feedbackConsumer.accept("Kaydedilemedi: " + ex.getMessage()));
+                    SwingUtilities.invokeLater(() -> feedbackConsumer.accept(Lang.text("Kaydedilemedi: ", "Could not save: ") + ex.getMessage()));
                 }
             });
         }

@@ -1,5 +1,7 @@
 package agabridge.protocol;
 
+import agabridge.Language;
+
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -41,7 +43,7 @@ public record PairingPayload(
 
     public static PairingPayload parseQrUri(String uri) {
         if (uri == null || !uri.startsWith(ProtocolConstants.URI_SCHEME + "?")) {
-            throw new IllegalArgumentException("Gecersiz eslestirme URI formati.");
+            throw new IllegalArgumentException(Language.text("Gecersiz eslestirme URI formati.", "Invalid pairing URI."));
         }
         String query = uri.substring((ProtocolConstants.URI_SCHEME + "?").length());
         Map<String, String> params = new LinkedHashMap<>();
@@ -64,7 +66,7 @@ public record PairingPayload(
 
     private static String requireNonBlank(String value, String field) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("Eksik eslestirme alani: " + field);
+            throw new IllegalArgumentException(Language.text("Eksik eslestirme alani: ", "Missing pairing field: ") + field);
         }
         return value;
     }

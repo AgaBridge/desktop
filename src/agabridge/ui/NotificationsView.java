@@ -52,18 +52,18 @@ public class NotificationsView extends JPanel {
         JPanel inbox = Karo.card(new BorderLayout(0, 14));
         JPanel heading = Karo.panel(new BorderLayout(10, 0));
         countLabel = Karo.label("", Theme.FONT_SMALL_BOLD, Theme.TEXT_SECONDARY);
-        heading.add(Karo.label("Bildirim geçmişi", Theme.FONT_SECTION, Theme.TEXT_PRIMARY));
+        heading.add(Karo.label(Lang.text("Bildirim geçmişi", "Notification history"), Theme.FONT_SECTION, Theme.TEXT_PRIMARY));
         heading.add(countLabel, BorderLayout.EAST);
         inbox.add(heading, BorderLayout.NORTH);
         listPanel = Karo.panel(null);
         listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
-        history = new Karo.History(listPanel, "bell", "Bildirim yok", "Yeni bildirimler burada görünür.");
+        history = new Karo.History(listPanel, "bell", Lang.text("Bildirim yok", "No notifications"), Lang.text("Yeni bildirimler burada görünür.", "New notifications appear here."));
         inbox.add(history);
 
         JPanel filters = Karo.card(new BorderLayout(0, 16));
-        filters.add(Karo.label("Kaynak", Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        filters.add(Karo.label(Lang.text("Kaynak", "Source"), Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
         JPanel choices = Karo.panel(new java.awt.GridLayout(3, 1, 0, 8));
-        String[] names = {"Tümü", "Telefon", "Masaüstü"};
+        String[] names = {Lang.text("Tümü", "All"), Lang.text("Telefon", "Phone"), Lang.text("Masaüstü", "Desktop")};
         String[] keys = {FILTER_ALL, FILTER_PHONE, FILTER_DESKTOP};
         for (int i = 0; i < names.length; i++) {
             String key = keys[i];
@@ -83,10 +83,10 @@ public class NotificationsView extends JPanel {
             choices.add(button);
         }
         filters.add(Karo.stack(choices, null));
-        StyledButton clear = new StyledButton("Geçmişi temizle", Theme.BG_CARD_ALT, Theme.BORDER, Theme.DANGER);
+        StyledButton clear = new StyledButton(Lang.text("Geçmişi temizle", "Clear history"), Theme.BG_CARD_ALT, Theme.BORDER, Theme.DANGER);
         clear.addActionListener(e -> onClearAll.run());
         filters.add(clear, BorderLayout.SOUTH);
-        JPanel left = Karo.stack(Karo.hero("Bildirimler", "Telefon ve bilgisayar", "alerts"), filters);
+        JPanel left = Karo.stack(Karo.hero(Lang.text("Bildirimler", "Notifications"), Lang.text("Telefon ve bilgisayar", "Phone and computer"), "alerts"), filters);
         add(Karo.columns(left, inbox, .36, 825));
         rebuildList();
     }
@@ -134,8 +134,8 @@ public class NotificationsView extends JPanel {
         left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
         left.setMinimumSize(new Dimension(0, 0));
 
-        String appTag = (item.app() == null || item.app().isBlank()) ? item.source().getLabel() : item.app();
-        String metaText = item.source().getLabel() + " · " + appTag + " · " + item.formattedTime();
+        String appTag = (item.app() == null || item.app().isBlank()) ? Lang.text(item.source().getLabel(), item.source().name().equals("PHONE") ? "Phone" : "Desktop") : item.app();
+        String metaText = Lang.text(item.source().getLabel(), item.source().name().equals("PHONE") ? "Phone" : "Desktop") + " · " + appTag + " · " + item.formattedTime();
         JLabel metaLabel = new JLabel(metaText);
         metaLabel.putClientProperty("html.disable", Boolean.TRUE);
         metaLabel.setFont(Theme.FONT_SMALL);
@@ -171,7 +171,7 @@ public class NotificationsView extends JPanel {
         Insets delIns = new Insets(Theme.scaled(3), Theme.scaled(8), Theme.scaled(3), Theme.scaled(8));
 
         StyledButton copyBtn = new StyledButton(
-                "Kopyala",
+                Lang.text("Kopyala", "Copy"),
                 Theme.BG_CARD_ALT,
                 Theme.BORDER,
                 Theme.TEXT_PRIMARY,
@@ -184,7 +184,7 @@ public class NotificationsView extends JPanel {
         copyBtn.addActionListener(e -> onCopyText.accept(item.copyableText()));
 
         StyledButton delBtn = new StyledButton(
-                "Sil",
+                Lang.text("Sil", "Delete"),
                 Theme.BG_CARD_ALT,
                 Theme.DANGER_HOVER,
                 Theme.TEXT_PRIMARY,
@@ -214,7 +214,7 @@ public class NotificationsView extends JPanel {
         card.add(Karo.art("bell", 26, 26), BorderLayout.WEST);
         card.add(left, BorderLayout.CENTER);
         card.add(actions, BorderLayout.EAST);
-        card.setToolTipText("Bildirim detayını aç");
+        card.setToolTipText(Lang.text("Bildirim detayını aç", "Open notification details"));
         NotificationDetails.bind(card, () -> NotificationDetails.show(card, item, onCopyText));
         return card;
     }

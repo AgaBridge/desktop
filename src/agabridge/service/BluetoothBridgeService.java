@@ -515,8 +515,45 @@ public final class BluetoothBridgeService {
         return available;
     }
 
+    private static String displayStatus(String value) {
+        if (!agabridge.Language.english() || value == null) return value;
+        return value
+                .replace("Bluetooth hazırlanıyor...", "Preparing Bluetooth...")
+                .replace("Bu işletim sisteminde Bluetooth köprüsü desteklenmiyor.", "Bluetooth bridging is unavailable on this operating system.")
+                .replace("Bluetooth hazır · ", "Bluetooth ready · ")
+                .replace("Bluetooth kapalı · Sistem ayarlarından açın (", "Bluetooth is off · Turn it on in system settings (")
+                .replace("Bluetooth köprü hatası: ", "Bluetooth bridge error: ")
+                .replace("Bluetooth başlatılamadı (BlueZ / python3-dbus gerekli).", "Cannot start Bluetooth. BlueZ and python3-dbus are required.")
+                .replace("Bluetooth başlatılamadı: ", "Cannot start Bluetooth: ")
+                .replace("Bluetooth hazır", "Bluetooth ready")
+                .replace("Bluetooth köprüsü beklenmedik şekilde kapandı.", "Bluetooth bridge stopped unexpectedly.")
+                .replace("Bluetooth hazırlanıyor", "Preparing Bluetooth")
+                .replace("Windows Bluetooth (Kanal ", "Windows Bluetooth (channel ")
+                .replace("Windows Bluetooth hazır değil: ", "Windows Bluetooth is not ready: ")
+                .replace("WSAStartup başarısız: ", "WSAStartup failed: ")
+                .replace("Bluetooth RFCOMM soketi açılamadı", "Could not open Bluetooth RFCOMM socket")
+                .replace("Bluetooth bind başarısız", "Bluetooth bind failed")
+                .replace("Bluetooth kanal numarası alınamadı", "Cannot read Bluetooth channel number")
+                .replace("Bluetooth listen başarısız", "Bluetooth listen failed")
+                .replace("Windows Bluetooth SDP servis kaydı başarısız", "Windows Bluetooth SDP registration failed")
+                .replace("Bluetooth adaptörü bulunamadı", "No Bluetooth adapter found")
+                .replace("Bluetooth kapalı (Windows ayarlarından açın)", "Bluetooth is off (Windows settings)")
+                .replace("Bluetooth RFCOMM kanalı kullanımda", "Bluetooth RFCOMM channel in use")
+                .replace("Bluetooth erişimi engellendi", "Bluetooth access denied")
+                .replace("WinSock hata kodu: ", "WinSock error code: ")
+                .replace("Bluetooth kapalı", "Bluetooth is off")
+                .replace("Bluetooth adaptoru bulunamadi", "No Bluetooth adapter found")
+                .replace("BlueZ servisi durdu", "BlueZ service stopped")
+                .replace("Eksik parametre", "Missing argument")
+                .replace("D-Bus erisilemedi", "Cannot reach D-Bus")
+                .replace("Yerel sunucuya baglanilamadi", "Cannot connect to local server")
+                .replace("Uygun RFCOMM kanali bulunamadi", "No available RFCOMM channel")
+                .replace("Soket kapandi", "Socket closed")
+                .replace(" · Kanal ", " · Channel ");
+    }
+
     public String getStatusText() {
-        return statusText;
+        return displayStatus(statusText);
     }
 
     public String getAdapterLabel() {
@@ -708,7 +745,7 @@ public final class BluetoothBridgeService {
 
     private void notifyConsumer(Consumer<String> statusConsumer) {
         if (statusConsumer != null) {
-            statusConsumer.accept(statusText);
+            statusConsumer.accept(getStatusText());
         }
     }
 

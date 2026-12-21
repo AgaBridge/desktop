@@ -1,5 +1,7 @@
 package agabridge.protocol;
 
+import agabridge.Language;
+
 /**
  * KDE Connect benzeri yerel ag UDP kesif paketi olusturucu ve cozumleyicisi.
  * Yalnızca cihaz adi, IP ve TCP portunu tasir; guvenlik token'i asla UDP ile yayinlanmaz.
@@ -35,7 +37,7 @@ public record DiscoveryPacket(
 
     public static DiscoveryPacket fromJson(String json) {
         if (json == null || !json.contains("\"app\":\"agabridge\"")) {
-            throw new IllegalArgumentException("Gecersiz kesif paketi.");
+            throw new IllegalArgumentException(Language.text("Gecersiz kesif paketi.", "Invalid discovery packet."));
         }
         String kind = extractString(json, "kind");
         String deviceName = extractString(json, "deviceName");
@@ -43,7 +45,7 @@ public record DiscoveryPacket(
         int version = extractInt(json, "v", ProtocolConstants.PROTOCOL_VERSION);
         int tcpPort = extractInt(json, "tcpPort", ProtocolConstants.DEFAULT_PORT);
         if (kind.isEmpty()) {
-            throw new IllegalArgumentException("Kesif paketinde kind alani eksik.");
+            throw new IllegalArgumentException(Language.text("Kesif paketinde kind alani eksik.", "Missing discovery packet kind."));
         }
         return new DiscoveryPacket(kind, version, deviceName, host, tcpPort);
     }

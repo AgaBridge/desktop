@@ -1,5 +1,7 @@
 package agabridge.protocol;
 
+import agabridge.Language;
+
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -70,11 +72,11 @@ public final class SessionCrypto {
             boolean isServer
     ) throws GeneralSecurityException {
         if (peerHelloPayload == null) {
-            throw new GeneralSecurityException("Bos KEY_EXCHANGE verisi.");
+            throw new GeneralSecurityException(Language.text("Bos KEY_EXCHANGE verisi.", "Empty KEY_EXCHANGE data."));
         }
         String[] parts = peerHelloPayload.split("\\|", 2);
         if (parts.length != 2) {
-            throw new GeneralSecurityException("Gecersiz KEY_EXCHANGE formati.");
+            throw new GeneralSecurityException(Language.text("Gecersiz KEY_EXCHANGE formati.", "Invalid KEY_EXCHANGE format."));
         }
         byte[] peerPubBytes;
         byte[] peerNonce;
@@ -82,10 +84,10 @@ public final class SessionCrypto {
             peerPubBytes = Base64.getDecoder().decode(parts[0].trim());
             peerNonce = Base64.getDecoder().decode(parts[1].trim());
         } catch (IllegalArgumentException ex) {
-            throw new GeneralSecurityException("Bozuk Base64 KEY_EXCHANGE verisi.", ex);
+            throw new GeneralSecurityException(Language.text("Bozuk Base64 KEY_EXCHANGE verisi.", "Invalid Base64 in KEY_EXCHANGE."), ex);
         }
         if (peerNonce.length < 16) {
-            throw new GeneralSecurityException("Gecersiz nonce uzunlugu.");
+            throw new GeneralSecurityException(Language.text("Gecersiz nonce uzunlugu.", "Invalid nonce length."));
         }
 
         PublicKey peerPub = KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(peerPubBytes));
@@ -173,25 +175,25 @@ public final class SessionCrypto {
     public String decryptLine(String wireLine) throws GeneralSecurityException {
         synchronized (recvLock) {
             if (wireLine == null || !wireLine.startsWith(ENC_PREFIX)) {
-                throw new GeneralSecurityException("Sifresiz mesaj reddedildi.");
+                throw new GeneralSecurityException(Language.text("Sifresiz mesaj reddedildi.", "Unencrypted message rejected."));
             }
             byte[] combined;
             try {
                 combined = Base64.getDecoder().decode(wireLine.substring(ENC_PREFIX.length()).trim());
             } catch (IllegalArgumentException ex) {
-                throw new GeneralSecurityException("Bozuk Base64 sifreli paket.", ex);
+                throw new GeneralSecurityException(Language.text("Bozuk Base64 sifreli paket.", "Invalid Base64 in encrypted packet."), ex);
             }
             if (combined.length < IV_LEN + 16) {
-                throw new GeneralSecurityException("Bozuk sifreli paket.");
+                throw new GeneralSecurityException(Language.text("Bozuk sifreli paket.", "Invalid encrypted packet."));
             }
             byte[] iv = Arrays.copyOfRange(combined, 0, IV_LEN);
             byte[] prefix = Arrays.copyOfRange(iv, 0, 4);
             long seq = ByteBuffer.wrap(iv, 4, 8).getLong();
             if (!Arrays.equals(expectedRecvPrefix, prefix)) {
-                throw new GeneralSecurityException("Gecersiz oturum IV on eki.");
+                throw new GeneralSecurityException(Language.text("Gecersiz oturum IV on eki.", "Invalid session IV prefix."));
             }
             if (seq <= lastRecvSeq) {
-                throw new GeneralSecurityException("Tekrar oynatma (replay) paketi reddedildi.");
+                throw new GeneralSecurityException(Language.text("Tekrar oynatma (replay) paketi reddedildi.", "Replayed packet rejected."));
             }
 
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
@@ -240,7 +242,7 @@ public final class SessionCrypto {
 
     private static byte[] buildBinaryIv(byte[] ivPrefix4, long seq) throws GeneralSecurityException {
         if (ivPrefix4 == null || ivPrefix4.length < 4) {
-            throw new GeneralSecurityException("Gecersiz ikili IV on eki.");
+            throw new GeneralSecurityException(Language.text("Gecersiz ikili IV on eki.", "Invalid binary IV prefix."));
         }
         byte[] iv = new byte[IV_LEN];
         System.arraycopy(ivPrefix4, 0, iv, 0, 4);

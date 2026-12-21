@@ -23,8 +23,8 @@ public final class Theme {
     public static final Color BORDER = new Color(0x48413a);
     public static final Color BORDER_SUBTLE = new Color(0x342f2b);
     enum Accent {
-        PEACH("Turuncu", 0xffab77, 0xffc69f), VIOLET("Mor", 0xb59aff, 0xdbc6ff),
-        MINT("Mint", 0x77debd, 0xbeefda), BLUE("Mavi", 0x80baff, 0xb5ddff);
+        PEACH(Lang.text("Turuncu", "Orange"), 0xffab77, 0xffc69f), VIOLET(Lang.text("Mor", "Purple"), 0xb59aff, 0xdbc6ff),
+        MINT("Mint", 0x77debd, 0xbeefda), BLUE(Lang.text("Mavi", "Blue"), 0x80baff, 0xb5ddff);
 
         final String title;
         final Color color, highlight;

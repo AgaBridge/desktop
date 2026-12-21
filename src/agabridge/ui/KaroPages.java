@@ -19,6 +19,8 @@ final class KaroPages extends JPanel {
         addHierarchyListener(e -> { if (!isShowing()) animation.stop(); });
     }
 
+    String currentPage() { return current; }
+
     void select(String page) {
         if (page.equals(current)) return;
         ((CardLayout) getLayout()).show(this, page);

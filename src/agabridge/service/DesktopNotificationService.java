@@ -1,5 +1,7 @@
 package agabridge.service;
 
+import agabridge.Language;
+
 import agabridge.protocol.SyncMessage;
 import agabridge.ui.AppLogo;
 import agabridge.ui.TrayBridge;
@@ -33,11 +35,11 @@ public final class DesktopNotificationService {
 
         if (title.isEmpty()) {
             if ("CALL_RINGING".equals(kind)) {
-                title = "Gelen Arama";
+                title = Language.text("Gelen Arama", "Incoming call");
             } else if ("CALL_MISSED".equals(kind)) {
-                title = "Cevapsız Arama";
+                title = Language.text("Cevapsız Arama", "Missed call");
             } else {
-                title = app.isEmpty() ? "AgaBridge Bildirimi" : app;
+                title = app.isEmpty() ? Language.text("AgaBridge Bildirimi", "AgaBridge notification") : app;
             }
         }
         if (body.isEmpty()) {
@@ -121,10 +123,14 @@ public final class DesktopNotificationService {
         try {
             String escTitle = escapePowerShellSingle(escapeXml(title));
             String escBody = escapePowerShellSingle(escapeXml(body));
+            Path logo = ensureIconPath();
+            String template = logo == null ? "ToastText02" : "ToastImageAndText02";
+            String image = logo == null ? "" : "<image id=\"1\" src=\""
+                    + escapePowerShellSingle(escapeXml(logo.toUri().toASCIIString())) + "\"/>";
             String ps = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; "
                     + "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; "
                     + "$xml = New-Object Windows.Data.Xml.Dom.XmlDocument; "
-                    + "$xml.LoadXml('<toast><visual><binding template=\"ToastText02\"><text id=\"1\">" + escTitle
+                    + "$xml.LoadXml('<toast><visual><binding template=\"" + template + "\">" + image + "<text id=\"1\">" + escTitle
                     + "</text><text id=\"2\">" + escBody + "</text></binding></visual></toast>'); "
                     + "$toast = [Windows.UI.Notifications.ToastNotification]::new($xml); "
                     + "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('AgaBridge').Show($toast)";
@@ -163,12 +169,7 @@ public final class DesktopNotificationService {
 
     private static Path ensureIconPath() {
         try {
-            Path configDir = Path.of(System.getProperty("user.home"), ".agabridge");
-            Path iconPath = configDir.resolve("notification-karo.png");
-            if (!Files.isRegularFile(iconPath)) {
-                AppLogo.writeTrayIconPng(iconPath);
-            }
-            return iconPath;
+            return AppLogo.currentIconPath();
         } catch (Exception ignored) {
             return null;
         }

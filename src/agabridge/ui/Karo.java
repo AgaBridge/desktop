@@ -39,6 +39,7 @@ final class Karo {
     }
 
     static BufferedImage image(String key) {
+        if ("mark".equals(key)) return AppLogo.variant(Theme.accent);
         return images.computeIfAbsent(key, name -> {
             try (InputStream in = Karo.class.getResourceAsStream("/assets/karo/" + name + ".png")) {
                 return in == null ? null : ImageIO.read(in);

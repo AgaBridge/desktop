@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import signal
+import os
 import sys
 import threading
 import time
@@ -16,6 +17,7 @@ class StdinBridge(QObject):
 
 
 def main():
+    english = os.environ.get("AGABRIDGE_LANG", "en") == "en"
     if len(sys.argv) < 2:
         sys.exit(1)
 
@@ -55,19 +57,19 @@ def main():
     keep_refs = []
     clipboard_refs = []
 
-    home_action = QAction("Ana sayfa", menu)
+    home_action = QAction(("Home" if english else "Ana sayfa"), menu)
     home_action.triggered.connect(lambda _checked=False: print("OPEN:HOME", flush=True))
     menu.addAction(home_action)
     keep_refs.append(home_action)
 
-    clipboard_menu = menu.addMenu("Pano")
+    clipboard_menu = menu.addMenu(("Clipboard" if english else "Pano"))
     keep_refs.append(clipboard_menu)
 
     def rebuild_clipboard_menu(items):
         clipboard_menu.clear()
         clipboard_refs.clear()
 
-        open_clip_action = QAction("Panoyu aç", clipboard_menu)
+        open_clip_action = QAction(("Open clipboard" if english else "Panoyu aç"), clipboard_menu)
         open_clip_action.triggered.connect(lambda _checked=False: print("OPEN:CLIPBOARD", flush=True))
         clipboard_menu.addAction(open_clip_action)
         clipboard_refs.append(open_clip_action)
@@ -75,7 +77,7 @@ def main():
         clipboard_menu.addSeparator()
 
         if not items:
-            empty_action = QAction("Pano geçmişi boş", clipboard_menu)
+            empty_action = QAction(("Clipboard history is empty" if english else "Pano geçmişi boş"), clipboard_menu)
             empty_action.setEnabled(False)
             clipboard_menu.addAction(empty_action)
             clipboard_refs.append(empty_action)
@@ -92,24 +94,26 @@ def main():
 
     rebuild_clipboard_menu([])
 
+    page_actions = []
     other_pages = [
-        ("Dosyalar", "FILES"),
-        ("Bildirimler", "NOTIFICATIONS"),
-        ("Ekran yansıtma", "SCREEN"),
-        ("Uzak fare", "MOUSE"),
-        ("Oyun kolu", "GAMEPAD"),
-        ("Ayarlar", "SETTINGS"),
+        ("Files", "Dosyalar", "FILES"),
+        ("Notifications", "Bildirimler", "NOTIFICATIONS"),
+        ("Screen mirroring", "Ekran yansıtma", "SCREEN"),
+        ("Remote mouse", "Uzak fare", "MOUSE"),
+        ("Gamepad", "Oyun kolu", "GAMEPAD"),
+        ("Settings", "Ayarlar", "SETTINGS"),
     ]
 
-    for label, page_id in other_pages:
-        action = QAction(label, menu)
+    for en, tr, page_id in other_pages:
+        action = QAction(en if english else tr, menu)
+        page_actions.append((action, en, tr))
         action.triggered.connect(lambda _checked=False, p=page_id: print(f"OPEN:{p}", flush=True))
         menu.addAction(action)
         keep_refs.append(action)
 
     menu.addSeparator()
 
-    exit_action = QAction("Çıkış", menu)
+    exit_action = QAction(("Quit" if english else "Çıkış"), menu)
 
     def handle_exit(_checked=False):
         print("EXIT", flush=True)
@@ -135,7 +139,16 @@ def main():
     bridge = StdinBridge()
 
     def on_command(line):
-        if line.startswith("TOOLTIP:"):
+        nonlocal english
+        if line in ("LANG:tr", "LANG:en"):
+            english = line == "LANG:en"
+            home_action.setText("Home" if english else "Ana sayfa")
+            clipboard_menu.setTitle("Clipboard" if english else "Pano")
+            for action, en, tr in page_actions:
+                action.setText(en if english else tr)
+            exit_action.setText("Quit" if english else "Çıkış")
+            # The desktop sends HISTORY_JSON immediately after changing language.
+        elif line.startswith("TOOLTIP:"):
             tray.setToolTip(line[8:])
         elif line.startswith("ICON:"):
             tray.setIcon(QIcon(line[5:]))
@@ -152,7 +165,7 @@ def main():
                 if isinstance(data, dict):
                     title = str(data.get("title", "AgaBridge"))
                     body = str(data.get("body", ""))
-                    tray.showMessage(title, body, QSystemTrayIcon.MessageIcon.Information, 8000)
+                    tray.showMessage(title, body, tray.icon(), 8000)
             except Exception:
                 pass
         elif line == "QUIT":

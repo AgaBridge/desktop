@@ -70,19 +70,19 @@ public class HomeView extends JPanel {
     private String currentPairingCode = "000-000";
     private PairingPayload lastPayload;
     private boolean lastBtAvailable = false;
-    private String lastBtStatusText = "Bluetooth hazırlanıyor...";
+    private String lastBtStatusText = Lang.text("Bluetooth hazırlanıyor...", "Preparing Bluetooth...");
     private String lastBtAddress = "";
     private ClipboardItem latestClipboardItem;
 
     private final CardLayout modeCards = new CardLayout();
     private final JPanel modePanel = Karo.panel(modeCards);
     private final JLabel device = Karo.label("", Theme.FONT_TITLE, Theme.TEXT_PRIMARY);
-    private final JLabel connection = Karo.label("● Bağlı", Theme.FONT_BODY_BOLD, Theme.SUCCESS);
+    private final JLabel connection = Karo.label(Lang.text("● Bağlı", "● Connected"), Theme.FONT_BODY_BOLD, Theme.SUCCESS);
     private final JLabel connectionValue = Karo.label("—", Theme.FONT_BODY_BOLD, Theme.TEXT_PRIMARY);
     private final JLabel batteryValue = Karo.label("—", Theme.FONT_BODY_BOLD, Theme.TEXT_PRIMARY);
     private final JLabel latencyValue = Karo.label("—", Theme.FONT_BODY_BOLD, Theme.TEXT_PRIMARY);
-    private final JLabel transferValue = Karo.label("Yok", Theme.FONT_BODY_BOLD, Theme.TEXT_PRIMARY);
-    private final JLabel screenHint = Karo.label("Ekran yansıtma için Wi-Fi gerekli", Theme.FONT_SMALL, Theme.WARNING);
+    private final JLabel transferValue = Karo.label(Lang.text("Yok", "None"), Theme.FONT_BODY_BOLD, Theme.TEXT_PRIMARY);
+    private final JLabel screenHint = Karo.label(Lang.text("Ekran yansıtma için Wi-Fi gerekli", "Wi-Fi required for mirroring"), Theme.FONT_SMALL, Theme.WARNING);
     private JLabel recentNotifsTitle;
     private Runnable chooseFileAction;
     private final JLabel status = Karo.label("", Theme.FONT_SMALL, Theme.TEXT_MUTED);
@@ -97,7 +97,7 @@ public class HomeView extends JPanel {
     private final JLabel btStatusTextLabel = Karo.label("", Theme.FONT_SMALL, Theme.TEXT_MUTED);
     private final JLabel btStatusDotLabel = Karo.label("●", Theme.FONT_SMALL, Theme.WARNING);
     private final SegmentedControl modeSwitcher;
-    private final StyledButton heroScreenBtn = new StyledButton("Ekranı yansıt", Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG);
+    private final StyledButton heroScreenBtn = new StyledButton(Lang.text("Ekranı yansıt", "Mirror screen"), Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG);
     private final JScrollPane dashboard;
     private final JPanel instructions = Karo.panel(new CardLayout());
 
@@ -179,7 +179,7 @@ public class HomeView extends JPanel {
 
         JPanel details = Karo.panel(new BorderLayout(0, 12));
         JPanel heading = Karo.panel(new BorderLayout());
-        StyledButton back = new StyledButton("‹  Ana sayfa", Theme.BG_CARD, Theme.BG_CARD_ALT, Theme.ACCENT);
+        StyledButton back = new StyledButton(Lang.text("‹  Ana sayfa", "‹  Home"), Theme.BG_CARD, Theme.BG_CARD_ALT, Theme.ACCENT);
         back.addActionListener(e -> showTiles());
         heading.add(back, BorderLayout.WEST);
         heading.add(modeSwitcher, BorderLayout.EAST);
@@ -196,23 +196,23 @@ public class HomeView extends JPanel {
     void setUnread(int count) {
         tiles.setUnread(count);
         if (recentNotifsTitle != null) {
-            recentNotifsTitle.setText(count > 0 ? "Son bildirimler · " + count + " yeni" : "Son bildirimler");
+            recentNotifsTitle.setText(count > 0 ? Lang.text("Son bildirimler · ", "Recent notifications · ") + count + Lang.text(" yeni", " new") : Lang.text("Son bildirimler", "Recent notifications"));
         }
     }
 
     void setTransfer(int progress) {
         tiles.setTransfer(progress);
-        transferValue.setText(progress < 0 ? "Yok" : "%" + Math.min(100, progress));
+        transferValue.setText(progress < 0 ? Lang.text("Yok", "None") : "%" + Math.min(100, progress));
     }
 
     void setBattery(int percent) {
         tiles.setBattery(percent);
         batteryValue.setText(percent < 0 ? "—" : "%" + percent);
-        batteryValue.setToolTipText(percent < 0 ? "Telefondan henüz pil bilgisi gelmedi" : null);
+        batteryValue.setToolTipText(percent < 0 ? Lang.text("Telefondan henüz pil bilgisi gelmedi", "Waiting for phone battery level") : null);
     }
 
     void setLatency(double milliseconds, boolean enabled) {
-        latencyValue.setText(!enabled ? "Kapalı" : milliseconds < 0 ? "—"
+        latencyValue.setText(!enabled ? Lang.text("Kapalı", "Off") : milliseconds < 0 ? "—"
                 : String.format(Locale.forLanguageTag("tr-TR"), "%.1f ms", milliseconds));
     }
 
@@ -231,25 +231,25 @@ public class HomeView extends JPanel {
 
     private JScrollPane buildPairing() {
         JPanel code = Karo.card(new BorderLayout(0, 12));
-        code.add(Karo.label("Eşleştirme kodu", Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        code.add(Karo.label(Lang.text("Eşleştirme kodu", "Pairing code"), Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
         pairingCodeLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        pairingCodeLabel.setToolTipText("Kodu kopyala");
+        pairingCodeLabel.setToolTipText(Lang.text("Kodu kopyala", "Copy code"));
         pairingCodeLabel.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) { onCopyText.accept(currentPairingCode); }
         });
         JPanel actions = Karo.panel(new GridLayout(1, 2, 8, 0));
-        StyledButton copy = new StyledButton("Kodu kopyala", Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG);
+        StyledButton copy = new StyledButton(Lang.text("Kodu kopyala", "Copy code"), Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG);
         copy.addActionListener(e -> onCopyText.accept(currentPairingCode));
-        StyledButton renew = new StyledButton("Yeni kod", Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY);
+        StyledButton renew = new StyledButton(Lang.text("Yeni kod", "New code"), Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY);
         renew.addActionListener(e -> onRegeneratePairing.run());
         actions.add(copy);
         actions.add(renew);
         code.add(pairingCodeLabel);
         code.add(actions, BorderLayout.SOUTH);
 
-        JPanel left = Karo.stack(Karo.hero("Telefonunu bağla", "AgaBridge ile eşleştir", "pair"), code);
+        JPanel left = Karo.stack(Karo.hero(Lang.text("Telefonunu bağla", "Connect your phone"), Lang.text("AgaBridge ile eşleştir", "Pair with AgaBridge"), "pair"), code);
         JPanel wifi = Karo.card(new BorderLayout(0, 14));
-        wifi.add(new WrapLabel("Telefonu aynı ağa bağla ve AgaBridge ile QR kodunu tara.",
+        wifi.add(new WrapLabel(Lang.text("Telefonu aynı ağa bağla ve AgaBridge ile QR kodunu tara.", "Connect your phone to the same network and scan the QR code with AgaBridge."),
                 Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
         JPanel qr = Karo.panel(new GridBagLayout());
         qr.add(qrCodePanel);
@@ -259,7 +259,7 @@ public class HomeView extends JPanel {
         instructions.add(wifi, CARD_QR);
 
         JPanel bluetooth = Karo.card(new BorderLayout(0, 12));
-        bluetooth.add(new WrapLabel("Telefonda Bluetooth ile bağlan seçeneğini aç. Bilgisayarı seçip kodu gir veya QR kodunu tara.",
+        bluetooth.add(new WrapLabel(Lang.text("Telefonda Bluetooth ile bağlan seçeneğini aç. Bilgisayarı seçip kodu gir veya QR kodunu tara.", "Choose Bluetooth on your phone. Select the computer and enter the code or scan the QR code."),
                 Theme.FONT_BODY, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
         JPanel btQr = Karo.panel(new GridBagLayout());
         btQr.add(btQrCodePanel);
@@ -281,7 +281,7 @@ public class HomeView extends JPanel {
         JPanel summary = Karo.card(new BorderLayout(0, 12));
         JPanel heading = Karo.panel(new BorderLayout(10, 0));
         JPanel identity = Karo.panel(new BorderLayout(0, 3));
-        identity.add(Karo.label("KONTROL MERKEZİ", Theme.FONT_SMALL_BOLD, Theme.ACCENT), BorderLayout.NORTH);
+        identity.add(Karo.label(Lang.text("KONTROL MERKEZİ", "CONTROL CENTER"), Theme.FONT_SMALL_BOLD, Theme.ACCENT), BorderLayout.NORTH);
         device.putClientProperty("html.disable", true);
         identity.add(device, BorderLayout.CENTER);
         heading.add(identity);
@@ -307,38 +307,38 @@ public class HomeView extends JPanel {
             }
         };
         indicators.setOpaque(false);
-        indicators.add(indicator("Bağlantı", connectionValue));
-        indicators.add(indicator("Telefon pili", batteryValue));
-        indicators.add(indicator("Gecikme", latencyValue));
-        indicators.add(indicator("Dosya aktarımı", transferValue));
+        indicators.add(indicator(Lang.text("Bağlantı", "Connection"), connectionValue));
+        indicators.add(indicator(Lang.text("Telefon pili", "Phone battery"), batteryValue));
+        indicators.add(indicator(Lang.text("Gecikme", "Latency"), latencyValue));
+        indicators.add(indicator(Lang.text("Dosya aktarımı", "File transfer"), transferValue));
         summary.add(indicators);
         body.add(summary, BorderLayout.NORTH);
 
         JPanel quick = Karo.card(new BorderLayout(0, 12));
-        quick.add(Karo.label("Hızlı işlemler", Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        quick.add(Karo.label(Lang.text("Hızlı işlemler", "Quick actions"), Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
         JPanel actions = Karo.panel(new GridLayout(0, 2, 8, 8));
-        StyledButton choose = new StyledButton("Dosya seç", Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG);
+        StyledButton choose = new StyledButton(Lang.text("Dosya seç", "Choose file"), Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG);
         choose.setMinHeight(44);
-        choose.setToolTipText("Dosyayı seç; göndermeden önce önizle");
+        choose.setToolTipText(Lang.text("Dosyayı seç; göndermeden önce önizle", "Choose a file to preview before sending"));
         choose.addActionListener(e -> chooseFileAction.run());
         heroScreenBtn.setColors(Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY);
         heroScreenBtn.addActionListener(e -> openScreenAction.run());
         actions.add(choose);
         actions.add(heroScreenBtn);
-        actions.add(shortcut("Panoyu gönder", onSendDesktopClipboard));
-        actions.add(shortcut("Panoyu aç", openClipboardAction));
-        actions.add(shortcut("Uzak fare", openMouseAction));
-        actions.add(shortcut("Oyun kolu", openGamepadAction));
+        actions.add(shortcut(Lang.text("Panoyu gönder", "Send clipboard"), onSendDesktopClipboard));
+        actions.add(shortcut(Lang.text("Panoyu aç", "Open clipboard"), openClipboardAction));
+        actions.add(shortcut(Lang.text("Uzak fare", "Remote mouse"), openMouseAction));
+        actions.add(shortcut(Lang.text("Oyun kolu", "Gamepad"), openGamepadAction));
         quick.add(actions);
 
         JPanel footer = Karo.panel(new BorderLayout(6, 6));
         screenHint.setVisible(false);
         footer.add(screenHint, BorderLayout.NORTH);
         JPanel footerActions = Karo.panel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        StyledButton files = new StyledButton("Dosya geçmişi", Theme.BG_INPUT, Theme.BORDER, Theme.TEXT_SECONDARY);
+        StyledButton files = new StyledButton(Lang.text("Dosya geçmişi", "File history"), Theme.BG_INPUT, Theme.BORDER, Theme.TEXT_SECONDARY);
         files.addActionListener(e -> openFilesAction.run());
         footerActions.add(files);
-        StyledButton disconnect = new StyledButton("Bağlantıyı kes", Theme.BG_INPUT, Theme.DANGER_HOVER, Theme.DANGER);
+        StyledButton disconnect = new StyledButton(Lang.text("Bağlantıyı kes", "Disconnect"), Theme.BG_INPUT, Theme.DANGER_HOVER, Theme.DANGER);
         disconnect.addActionListener(e -> onDisconnect.run());
         footerActions.add(disconnect);
         footer.add(footerActions);
@@ -396,7 +396,7 @@ public class HomeView extends JPanel {
         mediaBadgeDot = new JLabel("●");
         mediaBadgeDot.setFont(Theme.FONT_SMALL);
         mediaBadgeDot.setForeground(Theme.TEXT_MUTED);
-        mediaPlayerLabel = new JLabel("Telefon medyası");
+        mediaPlayerLabel = new JLabel(Lang.text("Telefon medyası", "Phone media"));
         mediaPlayerLabel.putClientProperty("html.disable", Boolean.TRUE);
         mediaPlayerLabel.setFont(Theme.FONT_SMALL);
         mediaPlayerLabel.setForeground(Theme.TEXT_SECONDARY);
@@ -404,21 +404,21 @@ public class HomeView extends JPanel {
         badgeRow.add(mediaBadgeDot, BorderLayout.WEST);
         badgeRow.add(mediaPlayerLabel, BorderLayout.CENTER);
 
-        mediaTitleLabel = new JLabel("Medya oynatılmıyor");
+        mediaTitleLabel = new JLabel(Lang.text("Medya oynatılmıyor", "Nothing playing"));
         mediaTitleLabel.putClientProperty("html.disable", Boolean.TRUE);
         mediaTitleLabel.setFont(Theme.FONT_TITLE);
         mediaTitleLabel.setForeground(Theme.TEXT_PRIMARY);
         mediaTitleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         mediaTitleLabel.setMinimumSize(new Dimension(0, 0));
-        mediaTitleLabel.setToolTipText("Medya oynatılmıyor");
+        mediaTitleLabel.setToolTipText(Lang.text("Medya oynatılmıyor", "Nothing playing"));
 
-        mediaSubtitleLabel = new JLabel("Telefonda müzik veya video başlat.");
+        mediaSubtitleLabel = new JLabel(Lang.text("Telefonda müzik veya video başlat.", "Start music or video on your phone."));
         mediaSubtitleLabel.putClientProperty("html.disable", Boolean.TRUE);
         mediaSubtitleLabel.setFont(Theme.FONT_SMALL);
         mediaSubtitleLabel.setForeground(Theme.TEXT_SECONDARY);
         mediaSubtitleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         mediaSubtitleLabel.setMinimumSize(new Dimension(0, 0));
-        mediaSubtitleLabel.setToolTipText("Telefonda müzik veya video başlat.");
+        mediaSubtitleLabel.setToolTipText(Lang.text("Telefonda müzik veya video başlat.", "Start music or video on your phone."));
 
         infoCol.add(Box.createVerticalGlue());
         infoCol.add(badgeRow);
@@ -469,15 +469,15 @@ public class HomeView extends JPanel {
         mediaControlsPanel.setVisible(false);
 
         CircleMediaButton prevBtn = new CircleMediaButton(CircleMediaButton.Kind.PREV, false, 34);
-        prevBtn.setToolTipText("Önceki parça");
+        prevBtn.setToolTipText(Lang.text("Önceki parça", "Previous track"));
         prevBtn.addActionListener(e -> onMediaCommand.accept("PREVIOUS"));
 
         mediaPlayPauseBtn = new CircleMediaButton(CircleMediaButton.Kind.PLAY, true, 42);
-        mediaPlayPauseBtn.setToolTipText("Oynat / Duraklat");
+        mediaPlayPauseBtn.setToolTipText(Lang.text("Oynat / Duraklat", "Play / pause"));
         mediaPlayPauseBtn.addActionListener(e -> onMediaCommand.accept("PLAY_PAUSE"));
 
         CircleMediaButton nextBtn = new CircleMediaButton(CircleMediaButton.Kind.NEXT, false, 34);
-        nextBtn.setToolTipText("Sonraki parça");
+        nextBtn.setToolTipText(Lang.text("Sonraki parça", "Next track"));
         nextBtn.addActionListener(e -> onMediaCommand.accept("NEXT"));
 
         mediaControlsPanel.add(prevBtn);
@@ -503,12 +503,12 @@ public class HomeView extends JPanel {
         titleMeta.setOpaque(false);
         titleMeta.setMinimumSize(new Dimension(0, 0));
 
-        JLabel title = new JLabel("Son Pano");
+        JLabel title = new JLabel(Lang.text("Son Pano", "Latest clipboard"));
         title.setFont(Theme.FONT_BODY_BOLD);
         title.setForeground(Theme.TEXT_PRIMARY);
 
         lastClipSourceBadge = new RoundedPanel(8, Theme.PHONE_BADGE_BG, null, new FlowLayout(FlowLayout.CENTER, 7, 1));
-        lastClipSourceLabel = new JLabel("Boş");
+        lastClipSourceLabel = new JLabel(Lang.text("Boş", "Empty"));
         lastClipSourceLabel.setFont(Theme.FONT_SMALL);
         lastClipSourceLabel.setForeground(Theme.PHONE_BADGE_FG);
         lastClipSourceBadge.add(lastClipSourceLabel);
@@ -525,7 +525,7 @@ public class HomeView extends JPanel {
         JPanel btns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         btns.setOpaque(false);
 
-        lastClipCopyBtn = new StyledButton("Kopyala", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.ACCENT, 8, Theme.FONT_SMALL, Theme.BORDER);
+        lastClipCopyBtn = new StyledButton(Lang.text("Kopyala", "Copy"), Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.ACCENT, 8, Theme.FONT_SMALL, Theme.BORDER);
         lastClipCopyBtn.setMinHeight(24);
         lastClipCopyBtn.setMargin(new Insets(3, 10, 3, 10));
         lastClipCopyBtn.addActionListener(e -> {
@@ -535,7 +535,7 @@ public class HomeView extends JPanel {
         });
         lastClipCopyBtn.setVisible(false);
 
-        StyledButton openAllBtn = new StyledButton("Geçmiş", Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_SECONDARY, 8, Theme.FONT_SMALL, Theme.BORDER);
+        StyledButton openAllBtn = new StyledButton(Lang.text("Geçmiş", "History"), Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_SECONDARY, 8, Theme.FONT_SMALL, Theme.BORDER);
         openAllBtn.setMinHeight(24);
         openAllBtn.setMargin(new Insets(3, 10, 3, 10));
         openAllBtn.addActionListener(e -> openClipboardAction.run());
@@ -549,7 +549,7 @@ public class HomeView extends JPanel {
         RoundedPanel bodyBox = new RoundedPanel(12, Theme.BG_INPUT, Theme.BORDER_SUBTLE, new BorderLayout());
         bodyBox.setBorder(new EmptyBorder(10, 12, 10, 12));
         bodyBox.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        bodyBox.setToolTipText("Kopyalamak için tıklayın");
+        bodyBox.setToolTipText(Lang.text("Kopyalamak için tıklayın", "Click to copy"));
         MouseAdapter copyBodyClick = new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -572,7 +572,7 @@ public class HomeView extends JPanel {
         };
         bodyBox.addMouseListener(copyBodyClick);
 
-        lastClipBodyLabel = new JLabel("Henüz senkronize edilen pano metni yok.");
+        lastClipBodyLabel = new JLabel(Lang.text("Henüz senkronize edilen pano metni yok.", "No synced clipboard text yet."));
         lastClipBodyLabel.putClientProperty("html.disable", Boolean.TRUE);
         lastClipBodyLabel.setFont(Theme.FONT_BODY);
         lastClipBodyLabel.setForeground(Theme.TEXT_SECONDARY);
@@ -591,11 +591,11 @@ public class HomeView extends JPanel {
 
         JPanel notifsTop = new JPanel(new BorderLayout(8, 0));
         notifsTop.setOpaque(false);
-        recentNotifsTitle = new JLabel("Son bildirimler");
+        recentNotifsTitle = new JLabel(Lang.text("Son bildirimler", "Recent notifications"));
         recentNotifsTitle.setFont(Theme.FONT_BODY_BOLD);
         recentNotifsTitle.setForeground(Theme.TEXT_PRIMARY);
         recentNotifsTitle.setMinimumSize(new Dimension(0, 0));
-        StyledButton viewAllBtn = new StyledButton("Tümü", Theme.BG_CARD_ALT, Theme.BORDER, Theme.ACCENT, 8, Theme.FONT_SMALL, Theme.BORDER);
+        StyledButton viewAllBtn = new StyledButton(Lang.text("Tümü", "All"), Theme.BG_CARD_ALT, Theme.BORDER, Theme.ACCENT, 8, Theme.FONT_SMALL, Theme.BORDER);
         viewAllBtn.setMinHeight(24);
         viewAllBtn.setMargin(new Insets(3, 10, 3, 10));
         viewAllBtn.addActionListener(e -> openNotificationsAction.run());
@@ -621,9 +621,9 @@ public class HomeView extends JPanel {
         this.lastBtAddress = btAddress == null ? "" : btAddress.trim().toUpperCase(Locale.ROOT);
 
         if (btStatusDotLabel != null && btStatusTextLabel != null) {
-            boolean poweredOff = lastBtStatusText.toLowerCase(Locale.ROOT).contains("kapalı");
+            boolean poweredOff = (lastBtStatusText.toLowerCase(Locale.ROOT).contains("kapalı") || lastBtStatusText.startsWith("Bluetooth is off"));
             btStatusDotLabel.setForeground(available ? (poweredOff ? Theme.WARNING : Theme.SUCCESS) : Theme.DANGER);
-            btStatusTextLabel.setText(lastBtStatusText.isBlank() ? "Bluetooth durumu bilinmiyor" : lastBtStatusText);
+            btStatusTextLabel.setText(lastBtStatusText.isBlank() ? Lang.text("Bluetooth durumu bilinmiyor", "Bluetooth status unknown") : lastBtStatusText);
         }
         refreshBluetoothQrView();
     }
@@ -632,24 +632,24 @@ public class HomeView extends JPanel {
         if (btQrCards == null || btQrSlotPanel == null || btQrCodePanel == null) {
             return;
         }
-        boolean poweredOff = lastBtStatusText.toLowerCase(Locale.ROOT).contains("kapalı");
+        boolean poweredOff = (lastBtStatusText.toLowerCase(Locale.ROOT).contains("kapalı") || lastBtStatusText.startsWith("Bluetooth is off"));
         if (lastBtAvailable && !poweredOff && lastPayload != null) {
             btQrCodePanel.setSeed(lastPayload.toBluetoothQrUri(lastBtAddress));
             btQrCards.show(btQrSlotPanel, BT_QR_READY);
             if (btQrCaptionLabel != null) {
                 btQrCaptionLabel.setText(lastBtAddress.isEmpty()
-                        ? "Bluetooth QR Kodu"
+                        ? Lang.text("Bluetooth QR Kodu", "Bluetooth QR code")
                         : "BT MAC: " + lastBtAddress);
             }
         } else {
             btQrCards.show(btQrSlotPanel, BT_QR_WAIT);
             if (btQrWaitTitleLabel != null) {
                 btQrWaitTitleLabel.setText(poweredOff
-                        ? "<html><div style='text-align:center;'>Bluetooth kapalı<br>Açınca QR hazır olur</div></html>"
-                        : "<html><div style='text-align:center;'>Bluetooth adaptörü<br>bekleniyor</div></html>");
+                        ? Lang.text("<html><div style='text-align:center;'>Bluetooth kapalı<br>Açınca QR hazır olur</div></html>", "<html><div style='text-align:center;'>Bluetooth is off<br>Turn it on to show the QR code</div></html>")
+                        : Lang.text("<html><div style='text-align:center;'>Bluetooth adaptörü<br>bekleniyor</div></html>", "<html><div style='text-align:center;'>Waiting for the<br>Bluetooth adapter</div></html>"));
             }
             if (btQrCaptionLabel != null) {
-                btQrCaptionLabel.setText("Bluetooth QR Kodu");
+                btQrCaptionLabel.setText(Lang.text("Bluetooth QR Kodu", "Bluetooth QR code"));
             }
         }
     }
@@ -680,11 +680,11 @@ public class HomeView extends JPanel {
         status.setToolTipText(error ? listenError : null);
         if (state.connected()) {
             String name = state.connectedDeviceName();
-            device.setText(name == null || name.isBlank() ? "Telefon" : name);
+            device.setText(name == null || name.isBlank() ? Lang.text("Telefon", "Phone") : name);
             device.setToolTipText(device.getText());
             connectionValue.setText(bt ? "Bluetooth" : "Wi-Fi");
             heroScreenBtn.setEnabled(!bt);
-            heroScreenBtn.setToolTipText(bt ? "Yansıtma için Wi-Fi bağlantısı gerekli" : null);
+            heroScreenBtn.setToolTipText(bt ? Lang.text("Yansıtma için Wi-Fi bağlantısı gerekli", "Wi-Fi required for mirroring") : null);
             screenHint.setVisible(bt);
         } else {
             updatePhoneMedia(false, false, "", "", "", "", 0L, 0L, "", false);
@@ -715,9 +715,9 @@ public class HomeView extends JPanel {
         if (!active) {
             mediaTickTimer.stop();
             mediaBadgeDot.setForeground(Theme.TEXT_MUTED);
-            mediaPlayerLabel.setText("Telefon medyası");
-            mediaTitleLabel.setText("Medya oynatılmıyor");
-            mediaSubtitleLabel.setText("Telefonda müzik veya video başlat.");
+            mediaPlayerLabel.setText(Lang.text("Telefon medyası", "Phone media"));
+            mediaTitleLabel.setText(Lang.text("Medya oynatılmıyor", "Nothing playing"));
+            mediaSubtitleLabel.setText(Lang.text("Telefonda müzik veya video başlat.", "Start music or video on your phone."));
             mediaSeekRow.setVisible(false);
             mediaControlsPanel.setVisible(false);
             tiles.updateTrack("", "", false, null);
@@ -732,10 +732,10 @@ public class HomeView extends JPanel {
             mediaCard.setAccentTint(artImg != null ? extractSoftAccent(artImg) : Theme.ACCENT);
         }
 
-        String safePlayer = (player == null || player.isBlank()) ? "Telefon" : player.trim();
+        String safePlayer = (player == null || player.isBlank()) ? Lang.text("Telefon", "Phone") : player.trim();
         mediaBadgeDot.setForeground(playing ? Theme.SUCCESS : Theme.WARNING);
-        mediaPlayerLabel.setText(safePlayer + "  ·  " + (playing ? "Çalıyor" : "Duraklatıldı"));
-        String cleanTitle = (title == null || title.isBlank()) ? "Medya oynatılıyor" : title.trim();
+        mediaPlayerLabel.setText(safePlayer + "  ·  " + (playing ? Lang.text("Çalıyor", "Playing") : Lang.text("Duraklatıldı", "Paused")));
+        String cleanTitle = (title == null || title.isBlank()) ? Lang.text("Medya oynatılıyor", "Playing media") : title.trim();
         mediaTitleLabel.setText(truncate(cleanTitle, 56));
         mediaTitleLabel.setToolTipText(cleanTitle);
 
@@ -821,7 +821,7 @@ public class HomeView extends JPanel {
                 textBox.setLayout(new BoxLayout(textBox, BoxLayout.Y_AXIS));
                 textBox.setMinimumSize(new Dimension(0, 0));
 
-                String appTag = (item.app() == null || item.app().isBlank()) ? "Telefon" : item.app();
+                String appTag = (item.app() == null || item.app().isBlank()) ? Lang.text("Telefon", "Phone") : item.app();
                 JLabel meta = new JLabel(appTag + " · " + item.formattedTime());
                 meta.putClientProperty("html.disable", Boolean.TRUE);
                 meta.setFont(Theme.FONT_SMALL);
@@ -840,7 +840,7 @@ public class HomeView extends JPanel {
                 content.setForeground(Theme.TEXT_PRIMARY);
                 content.setMinimumSize(new Dimension(0, 0));
                 content.setToolTipText(cleanLine);
-                row.setToolTipText("Bildirim detayını aç");
+                row.setToolTipText(Lang.text("Bildirim detayını aç", "Open notification details"));
 
                 textBox.add(meta);
                 textBox.add(Box.createVerticalStrut(2));
@@ -871,7 +871,7 @@ public class HomeView extends JPanel {
             }
         }
         if (shown == 0) {
-            JLabel empty = new JLabel("Telefondan henüz bildirim gelmedi.");
+            JLabel empty = new JLabel(Lang.text("Telefondan henüz bildirim gelmedi.", "No phone notifications yet."));
             empty.setFont(Theme.FONT_SMALL);
             empty.setForeground(Theme.TEXT_SECONDARY);
             empty.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -891,7 +891,7 @@ public class HomeView extends JPanel {
                 lastClipTimeLabel.setText("");
             }
             if (lastClipBodyLabel != null) {
-                lastClipBodyLabel.setText("Henüz senkronize edilen pano metni yok.");
+                lastClipBodyLabel.setText(Lang.text("Henüz senkronize edilen pano metni yok.", "No synced clipboard text yet."));
                 lastClipBodyLabel.setForeground(Theme.TEXT_MUTED);
             }
             if (lastClipCopyBtn != null) {
@@ -905,7 +905,7 @@ public class HomeView extends JPanel {
             boolean isDesktop = item.source() == ClipboardItem.Source.DESKTOP;
             lastClipSourceBadge.setBackground(isDesktop ? Theme.DESKTOP_BADGE_BG : Theme.PHONE_BADGE_BG);
             lastClipSourceLabel.setForeground(isDesktop ? Theme.DESKTOP_BADGE_FG : Theme.PHONE_BADGE_FG);
-            lastClipSourceLabel.setText(item.source().getLabel());
+            lastClipSourceLabel.setText(Lang.text(item.source().getLabel(), item.source().name().equals("PHONE") ? "Phone" : "Desktop"));
             lastClipSourceBadge.setVisible(true);
         }
         if (lastClipTimeLabel != null) {

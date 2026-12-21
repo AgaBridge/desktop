@@ -59,9 +59,9 @@ fi
 jpackage \
     --type app-image \
     --name AgaBridge \
-    --app-version 0.1.1 \
+    --app-version 0.1.2 \
     --input "$INPUT_DIR" \
-    --main-jar AgaBridge-0.1.1.jar \
+    --main-jar AgaBridge-0.1.2.jar \
     --main-class agabridge.Main \
     --icon "$ICON_PNG" \
     --dest "$APP_OUT" \

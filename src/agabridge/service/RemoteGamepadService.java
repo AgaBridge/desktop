@@ -1,5 +1,7 @@
 package agabridge.service;
 
+import agabridge.Language;
+
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.GroupLayout;
@@ -137,7 +139,7 @@ public class RemoteGamepadService {
                 } else {
                     activeBackendLabel = driver.backendLabel();
                     if (statusCallback != null) {
-                        statusCallback.accept("Oyun kolu hazır: " + activeBackendLabel);
+                        statusCallback.accept(Language.text("Oyun kolu hazır: ", "Gamepad ready: ") + activeBackendLabel);
                     }
                 }
                 if (snapshotCallback != null && driver == null) {
@@ -147,7 +149,7 @@ public class RemoteGamepadService {
                 activeBackendLabel = detectInitialBackendLabel(driverMode);
                 available = true;
                 if (statusCallback != null) {
-                    statusCallback.accept("Sürücü durumu güncellendi: " + activeBackendLabel);
+                    statusCallback.accept(Language.text("Sürücü durumu güncellendi: ", "Driver status updated: ") + activeBackendLabel);
                 }
             }
         });
@@ -171,7 +173,7 @@ public class RemoteGamepadService {
                 activeBackendLabel = detectInitialBackendLabel(next);
                 available = true;
                 if (statusCallback != null) {
-                    statusCallback.accept("Mod seçildi: " + activeBackendLabel);
+                    statusCallback.accept(Language.text("Mod seçildi: ", "Mode selected: ") + activeBackendLabel);
                 }
             }
         });
@@ -241,14 +243,14 @@ public class RemoteGamepadService {
         switch (driverMode) {
             case VJOY -> {
                 if (!isWindows()) {
-                    errorDetail = "vJoy yalnızca Windows üzerinde çalışır.";
+                    errorDetail = Language.text("vJoy yalnızca Windows üzerinde çalışır.", "vJoy requires Windows.");
                 } else {
                     try {
                         VJoyGamepadDriver vjoy = new VJoyGamepadDriver();
                         vjoy.open();
                         chosen = vjoy;
                     } catch (Exception ex) {
-                        errorDetail = "vJoy açılamadı (" + ex.getMessage() + ").";
+                        errorDetail = Language.text("vJoy açılamadı (", "Could not open vJoy (") + ex.getMessage() + ").";
                     }
                 }
             }
@@ -259,7 +261,7 @@ public class RemoteGamepadService {
                         linux.open();
                         chosen = linux;
                     } catch (Exception ex) {
-                        errorDetail = "/dev/uinput açılamadı (" + ex.getMessage() + ").";
+                        errorDetail = Language.text("/dev/uinput açılamadı (", "Could not open /dev/uinput (") + ex.getMessage() + ").";
                     }
                 } else if (isWindows()) {
                     try {
@@ -272,11 +274,11 @@ public class RemoteGamepadService {
                             vigem.open();
                             chosen = vigem;
                         } catch (Exception dllEx) {
-                            errorDetail = "ViGEmBus açılamadı (" + directEx.getMessage() + ").";
+                            errorDetail = Language.text("ViGEmBus açılamadı (", "Could not open ViGEmBus (") + directEx.getMessage() + ").";
                         }
                     }
                 } else {
-                    errorDetail = "Bu sistemde Xbox sürücüsü desteklenmiyor.";
+                    errorDetail = Language.text("Bu sistemde Xbox sürücüsü desteklenmiyor.", "Xbox drivers are unavailable on this system.");
                 }
             }
             case KEYBOARD_MOUSE -> {
@@ -285,7 +287,7 @@ public class RemoteGamepadService {
                     km.open();
                     chosen = km;
                 } catch (Exception ex) {
-                    errorDetail = "Klavye & Fare modu başlatılamadı: " + ex.getMessage();
+                    errorDetail = Language.text("Klavye & Fare modu başlatılamadı: ", "Could not start keyboard and mouse mode: ") + ex.getMessage();
                 }
             }
             case AUTO -> {
@@ -326,7 +328,7 @@ public class RemoteGamepadService {
                         km.open();
                         chosen = km;
                     } catch (Exception ex) {
-                        errorDetail = "Hiçbir kontrolcü sürücüsü başlatılamadı: " + ex.getMessage();
+                        errorDetail = Language.text("Hiçbir kontrolcü sürücüsü başlatılamadı: ", "Could not start a controller driver: ") + ex.getMessage();
                     }
                 }
             }
@@ -337,11 +339,11 @@ public class RemoteGamepadService {
             available = true;
             activeBackendLabel = chosen.backendLabel();
             if (statusCallback != null) {
-                statusCallback.accept("Oyun kolu hazır: " + activeBackendLabel);
+                statusCallback.accept(Language.text("Oyun kolu hazır: ", "Gamepad ready: ") + activeBackendLabel);
             }
         } else {
             available = false;
-            activeBackendLabel = errorDetail != null ? errorDetail : "Kullanılamıyor";
+            activeBackendLabel = errorDetail != null ? errorDetail : Language.text("Kullanılamıyor", "Unavailable");
             if (statusCallback != null) {
                 statusCallback.accept(activeBackendLabel);
             }
@@ -667,7 +669,7 @@ public class RemoteGamepadService {
             try {
                 fd = (int) openFn.invokeExact(devPath, O_WRONLY_NONBLOCK);
                 if (fd < 0) {
-                    throw new IllegalStateException("/dev/uinput açılamadı (fd=" + fd + ")");
+                    throw new IllegalStateException(Language.text("/dev/uinput açılamadı (fd=", "Cannot open /dev/uinput (fd=") + fd + ")");
                 }
 
                 checkIoctl((int) ioctlIntFn.invokeExact(fd, UI_SET_EVBIT, (int) EV_SYN), "UI_SET_EVBIT(EV_SYN)");
@@ -817,7 +819,7 @@ public class RemoteGamepadService {
 
         private static void checkIoctl(int rc, String label) {
             if (rc < 0) {
-                throw new IllegalStateException(label + " başarısız (rc=" + rc + ")");
+                throw new IllegalStateException(label + Language.text(" başarısız (rc=", " failed (rc=") + rc + ")");
             }
         }
     }
@@ -852,7 +854,7 @@ public class RemoteGamepadService {
             SymbolLookup vjoy = loadLibrary(arena, vJoyLibraryCandidates());
             if (vjoy == null) {
                 close();
-                throw new IllegalStateException("vJoyInterface.dll bulunamadı");
+                throw new IllegalStateException(Language.text("vJoyInterface.dll bulunamadı", "vJoyInterface.dll not found"));
             }
             try {
                 Linker linker = Linker.nativeLinker();
@@ -866,7 +868,7 @@ public class RemoteGamepadService {
                 setDiscPovFn = linker.downcallHandle(vjoy.find("SetDiscPov").orElseThrow(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_BYTE));
 
                 if ((int) vJoyEnabledFn.invokeExact() == 0) {
-                    throw new IllegalStateException("vJoy sürücüsü etkin değil");
+                    throw new IllegalStateException(Language.text("vJoy sürücüsü etkin değil", "vJoy driver disabled"));
                 }
                 int selected = -1;
                 for (int id = 1; id <= 16; id++) {
@@ -877,11 +879,11 @@ public class RemoteGamepadService {
                     }
                 }
                 if (selected < 0) {
-                    throw new IllegalStateException("Boşta vJoy cihazı yok");
+                    throw new IllegalStateException(Language.text("Boşta vJoy cihazı yok", "No available vJoy device"));
                 }
                 deviceId = selected;
                 if ((int) acquireVjdFn.invokeExact(deviceId) == 0) {
-                    throw new IllegalStateException("vJoy #" + deviceId + " alınamadı");
+                    throw new IllegalStateException("vJoy #" + deviceId + Language.text(" alınamadı", " could not be acquired"));
                 }
                 int ignored = (int) resetVjdFn.invokeExact(deviceId);
                 setAxes(0, 0, 0, 0, 0, 0);
@@ -971,7 +973,7 @@ public class RemoteGamepadService {
 
         @Override
         public String backendLabel() {
-            return "Windows Genel HID Joystick (vJoy #" + deviceId + ")";
+            return Language.text("Windows Genel HID Joystick (vJoy #", "Windows generic HID joystick (vJoy #") + deviceId + ")";
         }
 
         private static int scaleSignedAxis(int val) {
@@ -1122,7 +1124,7 @@ public class RemoteGamepadService {
             try {
                 MemorySegment devicePath = findDevicePath(arena);
                 if (devicePath == null) {
-                    throw new IllegalStateException("ViGEmBus sürücüsü bulunamadı");
+                    throw new IllegalStateException(Language.text("ViGEmBus sürücüsü bulunamadı", "ViGEmBus driver missing"));
                 }
 
                 SymbolLookup kernel32 = SymbolLookup.libraryLookup("kernel32.dll", Arena.global());
@@ -1180,12 +1182,12 @@ public class RemoteGamepadService {
                         MemorySegment.NULL
                 );
                 if (isInvalidHandle(busHandle)) {
-                    throw new IllegalStateException("ViGEmBus aygıtı açılamadı");
+                    throw new IllegalStateException(Language.text("ViGEmBus aygıtı açılamadı", "Cannot open ViGEmBus device"));
                 }
 
                 ioEvent = (MemorySegment) createEventFn.invokeExact(MemorySegment.NULL, 1, 0, MemorySegment.NULL);
                 if (isInvalidHandle(ioEvent)) {
-                    throw new IllegalStateException("ViGEmBus olay nesnesi oluşturulamadı");
+                    throw new IllegalStateException(Language.text("ViGEmBus olay nesnesi oluşturulamadı", "Cannot create ViGEmBus event"));
                 }
 
                 boolean is64 = ValueLayout.ADDRESS.byteSize() == 8;
@@ -1196,7 +1198,7 @@ public class RemoteGamepadService {
                 verBuf.set(ValueLayout.JAVA_INT, 0, 8);
                 verBuf.set(ValueLayout.JAVA_INT, 4, VIGEM_COMMON_VERSION);
                 if (!sendIoctl(IOCTL_VIGEM_CHECK_VERSION, verBuf, 8)) {
-                    throw new IllegalStateException("ViGEmBus sürüm doğrulaması başarısız");
+                    throw new IllegalStateException(Language.text("ViGEmBus sürüm doğrulaması başarısız", "ViGEmBus version check failed"));
                 }
 
                 MemorySegment pluginBuf = arena.allocate(16, 4);
@@ -1214,7 +1216,7 @@ public class RemoteGamepadService {
                     }
                 }
                 if (pluggedSerial < 0) {
-                    throw new IllegalStateException("Sanal Xbox 360 hedefi eklenemedi");
+                    throw new IllegalStateException(Language.text("Sanal Xbox 360 hedefi eklenemedi", "Cannot add virtual Xbox 360 target"));
                 }
                 serialNo = pluggedSerial;
                 reportBuf = arena.allocate(20, 4);
@@ -1365,7 +1367,7 @@ public class RemoteGamepadService {
 
         @Override
         public String backendLabel() {
-            return "Windows Sanal Xbox 360 (ViGEmBus #" + serialNo + ")";
+            return Language.text("Windows Sanal Xbox 360 (ViGEmBus #", "Windows virtual Xbox 360 (ViGEmBus #") + serialNo + ")";
         }
     }
 
@@ -1412,7 +1414,7 @@ public class RemoteGamepadService {
             ));
             if (vigem == null) {
                 close();
-                throw new IllegalStateException("ViGEmClient.dll bulunamadı");
+                throw new IllegalStateException(Language.text("ViGEmClient.dll bulunamadı", "ViGEmClient.dll not found"));
             }
             try {
                 Linker linker = Linker.nativeLinker();
@@ -1428,19 +1430,19 @@ public class RemoteGamepadService {
 
                 client = (MemorySegment) allocFn.invokeExact();
                 if (client == null || client.address() == 0L) {
-                    throw new IllegalStateException("vigem_alloc başarısız");
+                    throw new IllegalStateException(Language.text("vigem_alloc başarısız", "vigem_alloc failed"));
                 }
                 int connErr = (int) connectFn.invokeExact(client);
                 if (connErr != VIGEM_ERROR_NONE) {
-                    throw new IllegalStateException("ViGEmBus sürücüsüne bağlanılamadı (0x" + Integer.toHexString(connErr) + ")");
+                    throw new IllegalStateException(Language.text("ViGEmBus sürücüsüne bağlanılamadı (0x", "Cannot connect to ViGEmBus driver (0x") + Integer.toHexString(connErr) + ")");
                 }
                 target = (MemorySegment) targetAllocFn.invokeExact();
                 if (target == null || target.address() == 0L) {
-                    throw new IllegalStateException("vigem_target_x360_alloc başarısız");
+                    throw new IllegalStateException(Language.text("vigem_target_x360_alloc başarısız", "vigem_target_x360_alloc failed"));
                 }
                 int addErr = (int) targetAddFn.invokeExact(client, target);
                 if (addErr != VIGEM_ERROR_NONE) {
-                    throw new IllegalStateException("Sanal Xbox 360 eklenemedi (0x" + Integer.toHexString(addErr) + ")");
+                    throw new IllegalStateException(Language.text("Sanal Xbox 360 eklenemedi (0x", "Cannot add virtual Xbox 360 (0x") + Integer.toHexString(addErr) + ")");
                 }
                 reportBuf = arena.allocate(XUSB_REPORT_LAYOUT);
                 submitReport();
@@ -1559,7 +1561,7 @@ public class RemoteGamepadService {
 
         @Override
         public String backendLabel() {
-            return "Windows Sanal Xbox 360 (ViGEmBus)";
+            return Language.text("Windows Sanal Xbox 360 (ViGEmBus)", "Windows virtual Xbox 360 (ViGEmBus)");
         }
     }
 

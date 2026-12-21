@@ -1,5 +1,7 @@
 package agabridge.service;
 
+import agabridge.Language;
+
 import agabridge.model.AppSettings;
 import agabridge.model.ConnectionMode;
 import agabridge.model.ConnectionState;
@@ -297,7 +299,7 @@ public class LanSyncTransport implements SyncTransport {
                     Type.DISCONNECT,
                     settings.deviceName(),
                     state.pairingPayload().token(),
-                    "Eşleştirme anahtarı yenilendi."
+                    Language.text("Eşleştirme anahtarı yenilendi.", "Pairing key renewed.")
             ));
         }
         closeActiveClient();
@@ -306,7 +308,7 @@ public class LanSyncTransport implements SyncTransport {
         this.state = ConnectionState.disconnected(state.mode(), payload);
         broadcastAnnouncement();
         notifyStateChanged();
-        notifyStatus("Yeni eşleştirme kodu oluşturuldu: " + payload.pairingCode());
+        notifyStatus(Language.text("Yeni eşleştirme kodu oluşturuldu: ", "New pairing code: ") + payload.pairingCode());
     }
 
     @Override
@@ -316,13 +318,13 @@ public class LanSyncTransport implements SyncTransport {
                     Type.DISCONNECT,
                     settings.deviceName(),
                     state.pairingPayload().token(),
-                    "Sunucu bağlantıyı kapattı."
+                    Language.text("Sunucu bağlantıyı kapattı.", "Server closed the connection.")
             ));
         }
         closeActiveClient();
         this.state = ConnectionState.disconnected(state.mode(), state.pairingPayload());
         notifyStateChanged();
-        notifyStatus("Cihaz bağlantısı kesildi. Sunucu dinlemeye devam ediyor.");
+        notifyStatus(Language.text("Cihaz bağlantısı kesildi. Sunucu dinlemeye devam ediyor.", "Device disconnected. Server is still listening."));
     }
 
     @Override
@@ -331,7 +333,7 @@ public class LanSyncTransport implements SyncTransport {
             return false;
         }
         if (text.length() > ProtocolConstants.MAX_CLIPBOARD_LENGTH) {
-            notifyStatus("Metin çok uzun olduğu için gönderilmedi (sınır: " + ProtocolConstants.MAX_CLIPBOARD_LENGTH + " karakter).");
+            notifyStatus(Language.text("Metin çok uzun olduğu için gönderilmedi (sınır: ", "Text too long (limit: ") + ProtocolConstants.MAX_CLIPBOARD_LENGTH + Language.text(" karakter).", " characters)."));
             return false;
         }
         if (activeClientWriter != null && state.connected()) {
@@ -343,15 +345,15 @@ public class LanSyncTransport implements SyncTransport {
                     timestampEpochMs
             );
             if (sendRawMessage(msg)) {
-                notifyStatus(state.connectedDeviceName() + " cihazına gönderildi (" + text.length() + " karakter).");
+                notifyStatus(state.connectedDeviceName() + Language.text(" cihazına gönderildi (", " received the text (") + text.length() + Language.text(" karakter).", " characters)."));
                 return true;
             } else {
-                notifyStatus("Gönderim başarısız, bağlantı koptu.");
+                notifyStatus(Language.text("Gönderim başarısız, bağlantı koptu.", "Could not send. Connection lost."));
                 handleClientDisconnected();
                 return false;
             }
         } else {
-            notifyStatus("Geçmişe kaydedildi; cihaz bağlanınca senkronize edilecek.");
+            notifyStatus(Language.text("Geçmişe kaydedildi; cihaz bağlanınca senkronize edilecek.", "Saved to history. Will sync when connected."));
             return false;
         }
     }
@@ -359,7 +361,7 @@ public class LanSyncTransport implements SyncTransport {
     @Override
     public Result sendFile(File file, BiConsumer<Long, Long> progressCallback) {
         if (file == null || !file.isFile() || !file.canRead()) {
-            notifyStatus("Dosya okunamadı.");
+            notifyStatus(Language.text("Dosya okunamadı.", "Cannot read file."));
             return Result.SEND_FAILED;
         }
         String fileId = UUID.randomUUID().toString();
@@ -369,7 +371,7 @@ public class LanSyncTransport implements SyncTransport {
         java.util.concurrent.CompletableFuture<Result> receipt;
         synchronized (this) {
             if (!state.connected() || activeClientSocket == null) {
-                notifyStatus("Dosya göndermek için önce telefona bağlanın.");
+                notifyStatus(Language.text("Dosya göndermek için önce telefona bağlanın.", "Connect your phone before sending a file."));
                 return Result.SEND_FAILED;
             }
             peer = activeClientSocket;
@@ -380,7 +382,7 @@ public class LanSyncTransport implements SyncTransport {
         String name = file.getName().replace("|", "_");
         long totalBytes = file.length();
         try {
-            notifyStatus(name + " gönderiliyor...");
+            notifyStatus(name + Language.text(" gönderiliyor...", " is being sent..."));
             if (!sendFileMessage(peer, Type.FILE_START, sender, token, fileId + "|" + name + "|" + totalBytes)) {
                 return Result.SEND_FAILED;
             }
@@ -398,19 +400,19 @@ public class LanSyncTransport implements SyncTransport {
                     if (progressCallback != null) progressCallback.accept(sent, totalBytes);
                 }
             } catch (IOException ex) {
-                notifyStatus("Dosya okuma hatası: " + ex.getMessage());
+                notifyStatus(Language.text("Dosya okuma hatası: ", "File read error: ") + ex.getMessage());
                 return Result.SEND_FAILED;
             }
             if (!sendFileMessage(peer, Type.FILE_END, sender, token, fileId)) {
                 return Result.SEND_FAILED;
             }
-            notifyStatus("Karşı cihazdan kayıt onayı bekleniyor: " + name);
+            notifyStatus(Language.text("Karşı cihazdan kayıt onayı bekleniyor: ", "Waiting for the other device to confirm saving: ") + name);
             Result result = fileReceipts.await(receipt);
             notifyStatus(switch (result) {
-                case SAVED -> name + " karşı cihazda kaydedildi.";
-                case REJECTED -> name + " karşı cihazda kaydedilemedi.";
-                case UNCONFIRMED -> name + " için kayıt onayı alınamadı.";
-                case SEND_FAILED -> name + " gönderilemedi.";
+                case SAVED -> name + Language.text(" karşı cihazda kaydedildi.", " saved on the other device.");
+                case REJECTED -> name + Language.text(" karşı cihazda kaydedilemedi.", " could not be saved on the other device.");
+                case UNCONFIRMED -> name + Language.text(" için kayıt onayı alınamadı.", " was not confirmed saved.");
+                case SEND_FAILED -> name + Language.text(" gönderilemedi.", " could not be sent.");
             });
             return result;
         } finally {
@@ -660,10 +662,10 @@ public class LanSyncTransport implements SyncTransport {
                 );
             }
             acceptExecutor.submit(this::acceptLoop);
-            notifyStatus("Yerel ağ sunucusu dinliyor: " + state.pairingPayload().host() + ":" + actualPort);
+            notifyStatus(Language.text("Yerel ağ sunucusu dinliyor: ", "Listening on the local network: ") + state.pairingPayload().host() + ":" + actualPort);
         } catch (IOException ex) {
             running = false;
-            listenError = "Port " + port + " dinlenemedi (" + ex.getMessage() + "). Başka bir AgaBridge çalışıyor olabilir.";
+            listenError = "Port " + port + Language.text(" dinlenemedi (", " could not be opened (") + ex.getMessage() + Language.text("). Başka bir AgaBridge çalışıyor olabilir.", "). Another instance of AgaBridge may be running.");
             notifyStatus(listenError);
         }
     }
@@ -884,7 +886,7 @@ public class LanSyncTransport implements SyncTransport {
                 }
             } catch (IOException ex) {
                 if (running) {
-                    notifyStatus("Bağlantı kabul hatası: " + ex.getMessage());
+                    notifyStatus(Language.text("Bağlantı kabul hatası: ", "Could not accept connection: ") + ex.getMessage());
                 }
             }
         }
@@ -986,7 +988,7 @@ public class LanSyncTransport implements SyncTransport {
                         "",
                         "Eşleştirme kodu veya token hatalı."
                 ));
-                notifyStatus("Yetkisiz bağlantı denemesi reddedildi.");
+                notifyStatus(Language.text("Yetkisiz bağlantı denemesi reddedildi.", "Unauthorized connection attempt rejected."));
                 return;
             }
 
@@ -1035,7 +1037,7 @@ public class LanSyncTransport implements SyncTransport {
                 state = new ConnectionState(true, peerName, activeMode, p);
             }
             notifyStateChanged();
-            notifyStatus(peerName + " bağlandı (AES-256-GCM şifreli).");
+            notifyStatus(peerName + Language.text(" bağlandı (AES-256-GCM şifreli).", " connected (AES-256-GCM encrypted)."));
 
             String wireLine;
             while (running && (wireLine = readUtf8Line(bufferedIn, MAX_SESSION_LINE_BYTES)) != null) {
@@ -1043,7 +1045,7 @@ public class LanSyncTransport implements SyncTransport {
                 try {
                     plainLine = crypto.decryptLine(wireLine);
                 } catch (GeneralSecurityException | IllegalArgumentException ex) {
-                    notifyStatus("Şifre doğrulama hatası nedeniyle bağlantı sonlandırıldı.");
+                    notifyStatus(Language.text("Şifre doğrulama hatası nedeniyle bağlantı sonlandırıldı.", "Disconnected because message authentication failed."));
                     break;
                 }
                 if (!processClientLine(socket, plainLine, writer, crypto, sessionToken)) {
@@ -1210,7 +1212,7 @@ public class LanSyncTransport implements SyncTransport {
                 return new String(bytes, 0, len, StandardCharsets.UTF_8);
             }
             if (buf.size() >= maxBytes) {
-                throw new IOException("Satir siniri asildi.");
+                throw new IOException(Language.text("Satir siniri asildi.", "Line length limit exceeded."));
             }
             buf.write(b);
         }
@@ -1264,7 +1266,7 @@ public class LanSyncTransport implements SyncTransport {
         if (wasConnected) {
             state = ConnectionState.disconnected(state.mode(), state.pairingPayload());
             notifyStateChanged();
-            notifyStatus("Telefon bağlantısı kesildi. Yeniden bağlantı bekleniyor.");
+            notifyStatus(Language.text("Telefon bağlantısı kesildi. Yeniden bağlantı bekleniyor.", "Phone disconnected. Waiting for reconnection."));
         }
     }
 

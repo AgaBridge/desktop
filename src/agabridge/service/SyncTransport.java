@@ -1,5 +1,7 @@
 package agabridge.service;
 
+import agabridge.Language;
+
 import agabridge.model.AppSettings;
 import agabridge.model.ConnectionMode;
 import agabridge.model.ConnectionState;
@@ -84,7 +86,7 @@ public interface SyncTransport {
     }
 
     default String getBluetoothStatus() {
-        return "Bluetooth kapalı";
+        return Language.text("Bluetooth kapalı", "Bluetooth is off");
     }
 
     default boolean isBluetoothAvailable() {

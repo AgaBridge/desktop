@@ -70,18 +70,49 @@ public class SettingsView extends JPanel {
         setOpaque(false);
         setLayout(new BorderLayout(0, 0));
         setBorder(new EmptyBorder(4, 22, 20, 22));
-        JPanel preferences = Karo.stack(Karo.hero("Ayarlar", "Bu bilgisayar", "tune"), buildSyncSection());
+        JPanel preferences = Karo.stack(Karo.hero(Lang.text("Ayarlar", "Settings"), Lang.text("Bu bilgisayar", "This computer"), "tune"), buildSyncSection(), buildLanguage());
         JPanel network = Karo.stack(buildNetworkSection(), buildColors(), buildSaveBar());
         add(Karo.columns(preferences, network, .48, 840));
         applySettings(initialSettings);
     }
 
+    private JPanel buildLanguage() {
+        JPanel box = Karo.card(new BorderLayout(0, 10));
+        box.add(Karo.label(Lang.text("Dil", "Language"), Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        JLabel note = Karo.label("", Theme.FONT_SMALL, Theme.TEXT_SECONDARY);
+        SegmentedControl languages = new SegmentedControl(java.util.List.of("Türkçe", "English"), index -> {
+            try {
+                agabridge.Language.save(index == 1);
+                note.setVisible(false);
+                if (javax.swing.SwingUtilities.getWindowAncestor(this) instanceof MainFrame frame) {
+                    frame.refreshLanguage();
+                } else {
+                    Lang.refresh(this);
+                    revalidate();
+                    repaint();
+                }
+            } catch (java.io.IOException e) {
+                for (Component child : box.getComponents()) {
+                    if (child instanceof SegmentedControl control) control.setSelectedIndex(Lang.english() ? 1 : 0, false);
+                }
+                note.setText(Lang.text("Dil kaydedilemedi.", "Could not save language."));
+                note.setVisible(true);
+            }
+        });
+        languages.setName("language");
+        languages.setSelectedIndex(Lang.english() ? 1 : 0, false);
+        box.add(languages, BorderLayout.CENTER);
+        box.add(note, BorderLayout.SOUTH);
+        note.setVisible(false);
+        return box;
+    }
+
     private JPanel buildColors() {
         JPanel box = Karo.card(new BorderLayout(0, 12));
-        box.add(Karo.label("Vurgu rengi", Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        box.add(Karo.label(Lang.text("Vurgu rengi", "Accent color"), Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
         JPanel choices = Karo.panel(new java.awt.GridLayout(1, 4, 7, 0));
         for (var option : Theme.Accent.values()) {
-            StyledButton swatch = new StyledButton(option.title, option.color, option.highlight,
+            StyledButton swatch = new StyledButton(Lang.current(option.title), option.color, option.highlight,
                     Theme.PILL_ACTIVE_FG, 12, Theme.FONT_SMALL_BOLD) {
                 @Override void recolor(Theme.Accent old) { /* Fixed palette sample. */ }
                 @Override protected void paintComponent(java.awt.Graphics g) {
@@ -101,7 +132,7 @@ public class SettingsView extends JPanel {
                     Theme.changeAccent(root, option);
                     onAccentChanged.run();
                 } catch (java.io.IOException ex) {
-                    if (feedbackConsumer != null) feedbackConsumer.accept("Renk kaydedilemedi.");
+                    if (feedbackConsumer != null) feedbackConsumer.accept(Lang.text("Renk kaydedilemedi.", "Cannot save color."));
                 }
             });
             choices.add(swatch);
@@ -116,7 +147,7 @@ public class SettingsView extends JPanel {
         card.setBorder(new EmptyBorder(18, 20, 18, 20));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel title = new JLabel("Senkronizasyon");
+        JLabel title = new JLabel(Lang.text("Senkronizasyon", "Sync"));
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -131,17 +162,17 @@ public class SettingsView extends JPanel {
 
         card.add(title);
         card.add(Box.createVerticalStrut(24));
-        card.add(toggleRow("Panoyu otomatik eşitle", autoSyncToggle));
+        card.add(toggleRow(Lang.text("Panoyu otomatik eşitle", "Sync clipboard automatically"), autoSyncToggle));
         card.add(Box.createVerticalStrut(22));
-        card.add(toggleRow("Telefon bildirimlerini burada göster", notifyToggle));
+        card.add(toggleRow(Lang.text("Telefon bildirimlerini burada göster", "Show phone notifications here"), notifyToggle));
         card.add(Box.createVerticalStrut(22));
-        card.add(toggleRow("Bildirimleri telefona gönder", forwardDesktopNotifsToggle));
+        card.add(toggleRow(Lang.text("Bildirimleri telefona gönder", "Send notifications to phone"), forwardDesktopNotifsToggle));
         card.add(Box.createVerticalStrut(22));
-        card.add(toggleRow("Sistem tepsisinde başlat", minimizedToggle));
+        card.add(toggleRow(Lang.text("Sistem tepsisinde başlat", "Start in system tray"), minimizedToggle));
         card.add(Box.createVerticalStrut(22));
-        card.add(toggleRow("Ağ gecikmesini göster (ms)", latencyToggle));
+        card.add(toggleRow(Lang.text("Ağ gecikmesini göster (ms)", "Show network latency (ms)"), latencyToggle));
         card.add(Box.createVerticalStrut(21));
-        card.add(labeledRow("Pano geçmişi sınırı (1–500)", wrapInput(maxHistoryField)));
+        card.add(labeledRow(Lang.text("Pano geçmişi sınırı (1–500)", "Clipboard history limit (1–500)"), wrapInput(maxHistoryField)));
         return card;
     }
 
@@ -151,7 +182,7 @@ public class SettingsView extends JPanel {
         card.setBorder(new EmptyBorder(18, 20, 18, 20));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel title = new JLabel("Bağlantı ve cihaz");
+        JLabel title = new JLabel(Lang.text("Bağlantı ve cihaz", "Device and connection"));
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -166,11 +197,11 @@ public class SettingsView extends JPanel {
 
         card.add(title);
         card.add(Box.createVerticalStrut(14));
-        card.add(labeledRow("Cihaz adı", wrapInput(deviceNameField)));
+        card.add(labeledRow(Lang.text("Cihaz adı", "Device name"), wrapInput(deviceNameField)));
         card.add(Box.createVerticalStrut(21));
-        card.add(labeledRow("Varsayılan bağlantı", modeControl));
+        card.add(labeledRow(Lang.text("Varsayılan bağlantı", "Default connection"), modeControl));
         card.add(Box.createVerticalStrut(21));
-        card.add(labeledRow("Yerel ağ portu", wrapInput(portField)));
+        card.add(labeledRow(Lang.text("Yerel ağ portu", "Local network port"), wrapInput(portField)));
         card.add(Box.createVerticalStrut(14));
         card.add(buildServiceRow());
         if (ServiceInstaller.isWindows()) {
@@ -186,12 +217,12 @@ public class SettingsView extends JPanel {
         left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
 
         WrapLabel title = new WrapLabel(
-                "Windows Güvenlik Duvarı İzni (Telefon Bağlantısı İçin)",
+                Lang.text("Windows Güvenlik Duvarı İzni (Telefon Bağlantısı İçin)", "Windows Firewall access for phone connection"),
                 Theme.FONT_BODY,
                 Theme.TEXT_SECONDARY
         );
 
-        firewallStatusLabel = new JLabel("Durum kontrol ediliyor...");
+        firewallStatusLabel = new JLabel(Lang.text("Durum kontrol ediliyor...", "Checking status..."));
         firewallStatusLabel.setFont(Theme.FONT_SMALL);
         firewallStatusLabel.setForeground(Theme.TEXT_MUTED);
         firewallStatusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -205,10 +236,10 @@ public class SettingsView extends JPanel {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         actions.setOpaque(false);
 
-        StyledButton allowBtn = new StyledButton("İzin Ver", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.ACCENT, 10, Theme.FONT_SMALL, Theme.BORDER);
+        StyledButton allowBtn = new StyledButton(Lang.text("İzin Ver", "Allow"), Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.ACCENT, 10, Theme.FONT_SMALL, Theme.BORDER);
         allowBtn.setMinHeight(28);
         allowBtn.setMargin(new Insets(5, 12, 5, 12));
-        allowBtn.setToolTipText("Yönetici izni ile TCP/UDP portlarına Windows Güvenlik Duvarı kuralı ekler");
+        allowBtn.setToolTipText(Lang.text("Yönetici izni ile TCP/UDP portlarına Windows Güvenlik Duvarı kuralı ekler", "Add Windows Firewall rules for TCP/UDP ports as administrator"));
         allowBtn.addActionListener(e -> runWindowsFirewallAction());
         actions.add(allowBtn);
 
@@ -224,8 +255,8 @@ public class SettingsView extends JPanel {
             SwingUtilities.invokeLater(() -> {
                 if (firewallStatusLabel != null) {
                     firewallStatusLabel.setText(allowed
-                            ? "Durum: TCP/UDP port izni tanımlı"
-                            : "Durum: Kural bulunamadı (telefon bağlanamıyorsa izin verin)");
+                            ? Lang.text("Durum: TCP/UDP port izni tanımlı", "TCP/UDP ports allowed")
+                            : Lang.text("Durum: Kural bulunamadı (telefon bağlanamıyorsa izin verin)", "No rule found. Allow access if your phone cannot connect."));
                     firewallStatusLabel.setForeground(allowed ? Theme.SUCCESS : Theme.WARNING);
                 }
             });
@@ -236,7 +267,7 @@ public class SettingsView extends JPanel {
 
     private void runWindowsFirewallAction() {
         if (firewallStatusLabel != null) {
-            firewallStatusLabel.setText("Güvenlik duvarı izni ekleniyor (UAC onaylayın)...");
+            firewallStatusLabel.setText(Lang.text("Güvenlik duvarı izni ekleniyor (UAC onaylayın)...", "Adding firewall rule (approve UAC)..."));
             firewallStatusLabel.setForeground(Theme.WARNING);
         }
         int port = SettingsStore.sanitizePort(portField.getText(), lastApplied.port());
@@ -258,8 +289,10 @@ public class SettingsView extends JPanel {
         left.setOpaque(false);
         left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
 
-        String osText = ServiceInstaller.isWindows() ? "Windows Başlangıç" : "Sistem Tepsisinde Başlangıç";
-        WrapLabel title = new WrapLabel("Açılışta başlat (" + osText + ")", Theme.FONT_BODY, Theme.TEXT_SECONDARY);
+        String osText = ServiceInstaller.isWindows()
+                ? Lang.text("Açılışta başlat (Windows Başlangıç)", "Start at login (Windows startup)")
+                : Lang.text("Açılışta başlat (Sistem Tepsisinde Başlangıç)", "Start in system tray at login");
+        WrapLabel title = new WrapLabel(osText, Theme.FONT_BODY, Theme.TEXT_SECONDARY);
 
         serviceStatusLabel = new JLabel();
         serviceStatusLabel.setFont(Theme.FONT_SMALL);
@@ -274,12 +307,12 @@ public class SettingsView extends JPanel {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         actions.setOpaque(false);
 
-        StyledButton installBtn = new StyledButton("Sisteme Kur", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.ACCENT, 10, Theme.FONT_SMALL, Theme.BORDER);
+        StyledButton installBtn = new StyledButton(Lang.text("Sisteme Kur", "Install"), Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.ACCENT, 10, Theme.FONT_SMALL, Theme.BORDER);
         installBtn.setMinHeight(28);
         installBtn.setMargin(new Insets(5, 12, 5, 12));
         installBtn.addActionListener(e -> runServiceAction(true));
 
-        StyledButton uninstallBtn = new StyledButton("Kaldır", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.DANGER, 10, Theme.FONT_SMALL, Theme.BORDER);
+        StyledButton uninstallBtn = new StyledButton(Lang.text("Kaldır", "Remove"), Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.DANGER, 10, Theme.FONT_SMALL, Theme.BORDER);
         uninstallBtn.setMinHeight(28);
         uninstallBtn.setMargin(new Insets(5, 12, 5, 12));
         uninstallBtn.addActionListener(e -> runServiceAction(false));
@@ -295,13 +328,13 @@ public class SettingsView extends JPanel {
             return;
         }
         if (ServiceInstaller.isWindows()) {
-            serviceStatusLabel.setText("Durum kontrol ediliyor...");
+            serviceStatusLabel.setText(Lang.text("Durum kontrol ediliyor...", "Checking status..."));
             serviceStatusLabel.setForeground(Theme.TEXT_MUTED);
             Thread t = new Thread(() -> {
                 boolean installed = ServiceInstaller.isInstalled();
                 SwingUtilities.invokeLater(() -> {
                     if (serviceStatusLabel != null) {
-                        serviceStatusLabel.setText(installed ? "Durum: Sisteme kurulu" : "Durum: Kurulu değil");
+                        serviceStatusLabel.setText(installed ? Lang.text("Durum: Sisteme kurulu", "Status: Installed") : Lang.text("Durum: Kurulu değil", "Status: Not installed"));
                         serviceStatusLabel.setForeground(installed ? Theme.SUCCESS : Theme.TEXT_MUTED);
                     }
                 });
@@ -311,12 +344,12 @@ public class SettingsView extends JPanel {
             return;
         }
         boolean installed = ServiceInstaller.isInstalled();
-        serviceStatusLabel.setText(installed ? "Durum: Sisteme kurulu" : "Durum: Kurulu değil");
+        serviceStatusLabel.setText(installed ? Lang.text("Durum: Sisteme kurulu", "Status: Installed") : Lang.text("Durum: Kurulu değil", "Status: Not installed"));
         serviceStatusLabel.setForeground(installed ? Theme.SUCCESS : Theme.TEXT_MUTED);
     }
 
     private void runServiceAction(boolean install) {
-        serviceStatusLabel.setText(install ? "Kuruluyor..." : "Kaldırılıyor...");
+        serviceStatusLabel.setText(install ? Lang.text("Kuruluyor...", "Installing...") : Lang.text("Kaldırılıyor...", "Removing..."));
         serviceStatusLabel.setForeground(Theme.WARNING);
         Thread worker = new Thread(() -> {
             ServiceInstaller.Result result = install ? ServiceInstaller.install() : ServiceInstaller.uninstall();
@@ -336,7 +369,7 @@ public class SettingsView extends JPanel {
         bar.setOpaque(false);
         bar.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        StyledButton saveBtn = new StyledButton("Ayarları kaydet", Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG, 12, Theme.FONT_BODY_BOLD);
+        StyledButton saveBtn = new StyledButton(Lang.text("Ayarları kaydet", "Save settings"), Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG, 12, Theme.FONT_BODY_BOLD);
         saveBtn.addActionListener(e -> onSaveSettings.accept(collectSettings()));
 
         bar.add(saveBtn);
