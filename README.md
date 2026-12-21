@@ -1,264 +1,116 @@
-# AgaBridge — Masaüstü Uygulaması
-
-[![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-blue.svg)](#platform-desteği-ve-paketleme)
-[![Releases](https://img.shields.io/badge/İndir-Releases-brightgreen.svg)](https://github.com/AgaBridge/desktop/releases)
-[![Encryption](https://img.shields.io/badge/Şifreleme-ECDH%20%2B%20AES--256--GCM-green.svg)](#güvenlik-ve-haberleşme-protokolü)
-[![License: GPL v3](https://img.shields.io/badge/Lisans-GPL--3.0-blue.svg)](LICENSE)
-[![Android Repo](https://img.shields.io/badge/Android-AgaBridge%2Fandroid-3DDC84.svg)](https://github.com/AgaBridge/android)
-
-**AgaBridge**, Linux ve Windows bilgisayarlar ile Android cihazlar arasında bulut veya üçüncü parti sunucuya ihtiyaç duymadan doğrudan yerel ağ (Wi-Fi/LAN) veya Bluetooth üzerinden çalışan açık kaynaklı cihaz köprüsüdür.
-
-Bu depo, Java 25 ve özel çizimli koyu temalı Swing arayüzü ile geliştirilen **masaüstü sunucu ve istemci arayüzünü** barındırır. Android istemci ve yardımcı eklenti kaynak kodları [AgaBridge/android](https://github.com/AgaBridge/android) deposunda yer alır.
-
----
-
-## İçindekiler
-
-- [Öne Çıkan Özellikler](#öne-çıkan-özellikler)
-- [Güvenlik ve Haberleşme Protokolü](#güvenlik-ve-haberleşme-protokolü)
-- [Masaüstü Arayüzü ve Sayfalar](#masaüstü-arayüzü-ve-sayfalar)
-- [Gereksinimler](#gereksinimler)
-- [Kurulum ve Çalıştırma](#kurulum-ve-çalıştırma)
-- [Arka Plan Servisi ve Tek-Örnek Yönetimi](#arka-plan-servisi-ve-tek-örnek-yönetimi)
-- [Platform Desteği ve Paketleme](#platform-desteği-ve-paketleme)
-- [Proje Yapısı](#proje-yapısı)
-- [Doğrulama Testleri](#doğrulama-testleri)
-- [Lisans](#lisans)
-- [Geliştirme Süreci ve Yapay Zeka Desteği](#geliştirme-süreci-ve-yapay-zeka-desteği)
+# AgaBridge
 
----
-
-## Öne Çıkan Özellikler
+Send a photo from Android to your computer, pick up a note you copied on your phone, or use your phone as a wireless touchpad. AgaBridge connects Android to Windows and Linux over your local network. You don’t need KDE Connect.
 
-### Bağlantı, Keşif ve Eşleştirme
-- **QR Kod ve 6 Haneli Kod ile Eşleştirme:** `agabridge://pair?...` URI formatıyla QR kod üretir. 6 haneli eşleştirme kodu tireli (`XXX-XXX`) veya tiresiz olarak kabul edilir.
-- **Yerel Ağ (Wi-Fi/LAN) Otomatik Keşif:** Periyodik yoklama (polling) yapmadan KDE Connect benzeri olay tabanlı UDP keşfi (`PROBE` / `ANNOUNCE`, port `8766`) kullanır. Daha önce eşleştirilmiş cihaz ağa bağlandığında kayıtlı token ile otomatik olarak yeniden bağlanır.
-- **Bluetooth RFCOMM Desteği:** Aynı ağda bulunulmayan durumlar için Linux üzerinde BlueZ D-Bus (`ProfileManager1`) ve Windows üzerinde Winsock2 `AF_BTH` (Java 25 FFM) üzerinden yerel TCP sunucusuna şeffaf Bluetooth RFCOMM köprüsü kurar. Bluetooth eşleştirme bilgisi QR kodun içine de gömülür.
-- **Canlı Gecikme Ölçümü:** `PING` / `PONG` paketleriyle gerçek zamanlı ağ gecikmesi (ms) takibi.
-
-### Pano Senkronizasyonu
-- **Çift Yönlü Anlık Pano Paylaşımı:** Bilgisayar ve telefon arasında 64 KB'a kadar metin içeriklerini anlık eşitler.
-- **Linux Wayland Odak-Bağımsız Pano Desteği:** Wayland ortamlarında pencere odakta değilken bile pano okuyup yazabilmek için öncelikle `wl-paste` / `wl-copy` kullanır, uygun değilse AWT `Toolkit` yedeğine geçer.
-- **Çevrimdışı Yakalama ve Kronolojik Gönderim:** Telefon bağlı değilken kopyalanan öğeler `synced = false` işareti ve zaman damgasıyla `~/.agabridge/history.jsonl` dosyasına kaydedilir; bağlantı kurulduğunda eskiden yeniye saat sırasıyla aktarılır.
-
-### Dosya Aktarımı
-- **Parçalı ve Şifreli Transfer:** Dosyaları 48 KB'lık Base64 parçaları (`FILE_START`, `FILE_CHUNK`, `FILE_END`) halinde mevcut şifreli kanal üzerinden çift yönlü aktarır.
-- **Sürükle-Bırak Arayüzü:** Kesikli çerçeveli sürükle-bırak alanı, dosya kaldırma ve transfer geçmişi yönetimi sunar.
-
-### Ekran Yansıtma ve Uzaktan Kontrol
-- **Düşük Gecikmeli H.264 Ekran Yansıtma:** Android cihazdan `MediaProjection` + donanım H.264 (`MediaCodec`) ile gönderilen AES-256-GCM şifreli ikili video akışını yerel `ffmpeg` süreciyle çözerek masaüstünde canlı olarak görüntüler.
-- **Masaüstünden Telefona Dokunma ve Kontrol:** Android tarafında [AgaBridge Plugin](https://github.com/AgaBridge/android) erişilebilirlik servisi etkinse masaüstü ekranından telefona doğrudan tıklama, sürükleme, kaydırma, gezinme ve metin gönderme (`SCREEN_TOUCH`) yapılabilir.
+![Desktop home screen with the orange pairing tile at the top left, a folder and clipboard at the top right, and screen and input controls below](docs/screenshots/desktop.png)
 
-### Uzak Fare (Touchpad) ve Klavye
-- **Güvenlik Öncelikli İzin Mekanizması:** Uzak fare/klavye kontrolü varsayılan olarak kapalıdır; masaüstünden açıldığında telefona `MOUSE_STATE` (`ENABLED` / `DISABLED`) bildirilir.
-- **Yerel Sürücü Katmanı:**
-  - **Linux (Wayland ve X11):** Java 25 Foreign Function & Memory (FFM) API ile doğrudan `/dev/uinput` üzerinden sanal fare ve klavye oluşturur.
-  - **Windows:** `user32.dll` `SendInput` API'sini FFM üzerinden doğrudan çağırır.
-  - **Yedek:** Uygun yetki yoksa `java.awt.Robot` yedeğine düşer.
-- **Klavye Düzeni ve Kısayollar:** Türkçe Q ve İngilizce Q karakter eşlemesi, özel tuşlar, kısayol kombinasyonları (`Ctrl+...`, `Alt+...` vb.), hassasiyet, kaydırma hızı ve doğal kaydırma (natural scroll) ayarları desteklenir.
+**Start with the orange tile.** It opens the pairing screen. Once you connect, the same tile shows your phone’s name. The desktop screenshots use Turkish labels, but the icons match the Android shortcuts. The blue monitor mirrors your phone on the computer. To control the computer from your phone, open the green mouse tile, enable control and tap **Remote mouse** on Android.
 
-### Sanal Oyun Kolu (Gamepad)
-- **Çoklu Sürücü Desteği:**
-  - **Linux:** `/dev/uinput` üzerinden sanal Xbox 360 kumandası (`Microsoft X-Box 360 pad`).
-  - **Windows:** ViGEmBus (Xbox 360) ve vJoy (Genel Joystick) desteği; uygulama içinden Windows sürücü kurulum yardımcısı (`WindowsGamepadDriverInstaller`).
-  - **Sürücüsüz Mod:** Her platformda çalışan Klavye & Fare (WASD + fare bakışı) eşleme modu.
-- **Canlı Önizleme ve Ölü Bölge (Deadzone):** Analog çubuklar, tetikler, D-Pad ve basılı tuşlar masaüstü ekranında canlı olarak izlenebilir; ölü bölge yüzdesi ayarlanabilir.
+## Downloads
 
-### Bildirim ve Medya Kontrolü
-- **Çift Yönlü Bildirim Aktarımı:**
-  - Telefondan gelen uygulama bildirimleri ve gelen/cevapsız arama olayları masaüstünde yerel sistem bildirimi (`notify-send`, sistem tepsisi veya Windows Toast) olarak gösterilir ve bildirim geçmişinde saklanır.
-  - Linux üzerinde `dbus-monitor` (`org.freedesktop.Notifications`) ile masaüstü bildirimleri dinlenip AgaBridge'in kendi bildirimleri filtrelenerek telefona iletilir.
-- **Medya Bilgisi ve Oynatma Kontrolü:** Linux'ta MPRIS2 (D-Bus), Windows'ta SMTC (`GlobalSystemMediaTransportControls` + `scripts/win_media_helper.ps1`) üzerinden çalan parça bilgisi, albüm kapağı ve süre konumu telefona aktarılır; telefondan oynat/duraklat, ileri/geri sarma ve parça değiştirme komutları çalıştırılır.
+Choose one desktop download and install the main Android app on your phone.
 
----
+| Platform | Official download |
+| --- | --- |
+| Windows x64 | [AgaBridge 0.1.3 installer (.exe)](https://github.com/AgaBridge/desktop/releases/download/v0.1.3/AgaBridge-Setup-0.1.3-x64.exe) |
+| Linux x86-64 | [AgaBridge 0.1.2 AppImage](https://github.com/AgaBridge/desktop/releases/download/v0.1.2/AgaBridge-0.1.2-x86_64.AppImage) |
+| Android | [AgaBridge 1.2.2 APK](https://github.com/AgaBridge/android/releases/download/v1.2.2/AgaBridge-1.2.2.apk) |
+| Android add-on | [AgaBridge Plugin 1.2.1 APK](https://github.com/AgaBridge/android/releases/download/v1.2.2/AgaBridge-Plugin-1.2.1.apk) (optional) |
 
-## Güvenlik ve Haberleşme Protokolü
+The plugin adds notification forwarding, phone media controls and touch control of the mirrored screen. You can pair, transfer files and view the screen without it.
 
-AgaBridge tüm cihazlar arası iletişimi harici kriptografi kütüphanesi gerektirmeden standart Java güvenlik API'leriyle uçtan uca şifreler:
+## Pair your phone over Wi-Fi
 
-1. **Anahtar Anlaşması (`KEY_EXCHANGE`):** Her yeni oturumda geçici (ephemeral) `ECDH (secp256r1)` anahtar çifti ve rastgele 16+ byte nonce takas edilir.
-2. **Anahtar Türetme (KDF):** Paylaşılan gizli anahtar, istemci/sunucu nonce'ları ve `AgaBridge-AES256-GCM-v1` etiketi `SHA-256` ile işlenerek 256-bit AES oturum anahtarı ve kanal bağlama özeti (`channelBinding`) üretilir.
-3. **Kimlik Doğrulama (`PAIR_REQUEST` / `PAIR_OK`):** Eşleştirme kodu veya kayıtlı token düz metin olarak değil, `HMAC-SHA256` tabanlı kanal-bağlı doğrulama kanıtıyla (`computeAuthProof`) doğrulanır.
-4. **Satır ve Akış Şifreleme:**
-   - Kontrol ve veri mesajları `AES-256-GCM` (128-bit kimlik doğrulama etiketi) ile şifrelenir (`ENC:<base64>`).
-   - Her yön için nonce'dan türetilen 4 byte oturum ön eki + 8 byte monoton artan sayaçtan oluşan benzersiz 96-bit IV kullanılır; geriye dönük veya tekrar eden paketler (replay saldırıları) reddedilir.
-   - Ekran yansıtma gibi ikili akışlar için oturum anahtarından türetilen ayrı alt anahtarlarla (`deriveSubKey`) ikili `AES-256-GCM` şifrelemesi uygulanır.
-5. **UDP Gizliliği:** UDP keşif paketlerinde (port `8766`) hiçbir zaman eşleştirme kodu veya token yayınlanmaz.
+<img align="right" src="docs/screenshots/android.png" width="204" alt="Android home screen before pairing, with Disconnected at the top and Scan QR code inside the orange Connect to computer card" />
 
-### Ağ Portları ve Kalıcı Dosyalar
+### 1. Open both apps
 
-| Bileşen | Değer / Konum | Açıklama |
-| --- | --- | --- |
-| TCP Veri Kanalı | `8765` (varsayılan) | Şifreli JSON mesajları ve ikili akışlar |
-| UDP Keşif Kanalı | `8766` | `PROBE` / `ANNOUNCE` yerel ağ keşfi |
-| Bluetooth Servis UUID | `e4c9f8b0-7d2a-4c3e-9a1b-5f6e7d8c9a0b` | RFCOMM köprü profili |
-| Ayarlar | `~/.agabridge/settings.properties` | Uygulama ve bağlantı tercihleri |
-| Eşleştirme | `~/.agabridge/pairing.properties` | Eşleştirme kodu, kalıcı token ve son cihaz |
-| Pano Geçmişi | `~/.agabridge/history.jsonl` | Kronolojik ve çevrimdışı pano kaydı |
-| Dosya Aktarım Geçmişi | `~/.agabridge/transfers.properties` | Masaüstünde yerel son 100 aktarımın adı, yönü, durumu ve zamanı; dosya içeriği saklanmaz. |
-| Örnek Koordinasyonu | `~/.agabridge/instance.info` | Tek-örnek (single-instance) kilit ve devralma bilgisi |
+Run the Windows installer, or on Linux, allow the AppImage to run as a program in its file properties and double-click it. On Android, open the main APK and follow the installation prompts.
 
----
+### 2. Show the code on your computer
 
-## Masaüstü Arayüzü ve Sayfalar
+Connect both devices to the same local network. Select the orange phone tile in the upper left of the desktop app and choose **Wi-Fi**. Leave the QR code on screen.
 
-Karo 2.0 ana sayfasındaki kartlardan veya sağ üstteki dört kareli menüden (**Ctrl+B**) sekiz ekrana ulaşabilirsin. **Ctrl+1** ile **Ctrl+8** arasındaki kısayollar aşağıdaki sırayı izler. Sol üstteki AgaBridge simgesi ana sayfayı açar.
+### 3. Scan it with your phone
 
-- **Ana sayfa (`HomeView`):** Bağlantı durumu, QR kod ve 6 haneli eşleştirme kodu, Bluetooth ve Wi-Fi bilgileri. Telefon bağlıyken cihaz veya Medya kartı kontrol merkezini açar.
-- **Pano (`ClipboardView`):** Çift yönlü pano geçmişi, arama, kopyalama ve metin gönderimi.
-- **Dosyalar (`FilesView`):** Sürükle-bırak dosya gönderme ve gelen dosya listesi.
-- **Bildirimler (`NotificationsView`):** Telefondan gelen bildirim ve arama geçmişi.
-- **Ekran Yansıtma (`ScreenMirrorView`):** Canlı H.264 telefon ekranı, kalite/FPS kontrolleri ve fare/klavye etkileşimi.
-- **Uzak Fare (`RemoteMouseView`):** Uzak fare/klavye izni, sürücü durumu, hassasiyet, kaydırma ve klavye düzeni ayarları.
-- **Oyun Kolu (`RemoteGamepadView`):** Oyun kolu izni, sürücü modu seçimi (Otomatik, ViGEm/uinput, vJoy, Klavye & Fare), ölü bölge ve canlı kontrolcü önizlemesi.
-- **Ayarlar (`SettingsView`):** Cihaz adı, port, arka plan servisi kurulumu, başlangıç seçenekleri ve genel tercihler.
+The **Disconnected** badge is expected on first launch. Tap **Scan QR code** in the orange card, allow camera access and point the phone at the code on your computer.
 
-Ayarlar ekranındaki vurgu rengi seçimi hemen uygulanır ve `~/.agabridge/accent` içinde saklanır. Ana sayfa, aktarım ilerlemesini ve Bildirimler ekranı son açıldığından beri gelen telefon bildirimlerinin sayısını gösterir. Medya kartındaki dalgalar oynatma durumuna göre hareket eder. Karttaki düğme oynatmayı başlatır veya duraklatır.
+When your phone’s name appears on the desktop tile, you’re ready to send a file.
 
-Android’deki AgaBridge, pil yüzdesini mevcut bağlantı üzerinden doğrudan masaüstüne gönderir. Windows ve Linux’ta ana sayfadaki bağlı cihaz kartında görünür; ek uygulama veya ikinci bir eşleştirme gerekmez. Eski Android sürümleri pil verisi göndermediğinde yüzde gizlenir.
+<br clear="right" />
 
-Dosya aktarımı, alıcı dosyayı kaydettiğini bildirdiğinde **Tamamlandı** olur. Eski karşı sürüm onay göndermiyorsa dosya ulaşmış olabilir, ancak gönderici **Onay alınamadı** gösterir. Telefonun aldığı dosya önce AgaBridge’e kaydedilir; İndirilenler klasörüne taşımak için telefondaki **İndir** düğmesi kullanılır.
+## Send your first file
 
-Ayrıca pencere içinde **`Ctrl+K`** ile açılan hızlı **Komut Paleti** (`CommandPaletteDialog`), dinamik arayüz yakınlaştırma (`UiZoom`), özel pencere başlık çubuğu ve sistem tepsisi entegrasyonu (`TrayBridge` — KDE Plasma / Linux üzerinde `PySide6` tabanlı native StatusNotifierItem `scripts/tray_helper.py`, diğer ortamlarda AWT `SystemTray`) bulunur.
+Open the yellow folder on both devices. Here, the computer is sending `Sound-check.wav` while Android shows its progress under **Received files**. The earlier transfer, `Photo-walk.txt`, is already available to download.
 
----
+<table>
+<tr><th>Desktop</th><th>Android</th></tr>
+<tr>
+<td width="78%"><img src="docs/screenshots/files-desktop.png" alt="Desktop sending Sound-check.wav with the progress bar at 65 percent and Photo-walk.txt in the transfer history" /></td>
+<td width="22%"><img src="docs/screenshots/files-android.png" alt="Android receiving Sound-check.wav above the Download button for Photo-walk.txt" /></td>
+</tr>
+</table>
 
-## Gereksinimler
+- **Computer to phone.** Drop a file onto the folder and click the send button below it. On Android, find the file under **Received files** and tap **Download** to save it to Downloads.
+- **Phone to computer.** Tap **Choose and send file** on Android and pick a photo or document. Click the folder shortcut at the top right of the desktop history to open your computer’s `Downloads/AgaBridge` folder.
 
-### Son Kullanıcılar İçin (Hazır Kurulum Paketleri)
-- **Windows (64-bit):** Hazır kurulum dosyası (`AgaBridge-Setup-*.exe`) gömülü Java 25 çalışma zamanı ile gelir; **ayrıca Java/JDK kurmanıza gerek yoktur**.
-- **Linux (64-bit):** Hazır AppImage / RPM paketleri gömülü çalışma zamanı ile gelir.
+## Find a note you copied earlier
 
-### Kaynaktan Derleme ve Geliştirme
-- **JDK 25** (`build.gradle` Java 25 toolchain kullanır)
-- **Gradle Wrapper** (`./gradlew` / `gradlew.bat` depoya dahildir)
+Open the purple clipboard tile on your computer. The editor on the left sends new text to your phone. The history on the right lets you reuse an older note without sending it again.
 
-### İsteğe Bağlı Sistem Araçları (Özellik Bazlı)
-- **Ekran Yansıtma:** Sistem `PATH` üzerinde `ffmpeg` (Windows'ta `ffmpeg.exe` uygulama klasörüne veya `PATH`'e eklenebilir)
-- **Linux Wayland Pano:** `wl-clipboard` (`wl-copy`, `wl-paste`)
-- **Linux Sistem Tepsisi (KDE/Wayland):** `python3` ve `PySide6`
-- **Linux Bluetooth Köprüsü:** `python3`, `dbus-python`, `PyGObject` (`gi`) ve BlueZ
-- **Linux Sanal Fare / Oyun Kolu:** `/dev/uinput` yazma erişimi (`input` / `uinput` grubu veya udev kuralı)
-- **Linux Bildirimler:** `libnotify` (`notify-send`) ve `dbus-monitor`
-- **Windows Sanal Oyun Kolu:** ViGEmBus veya vJoy (isteğe bağlı; uygulama içinden kurulabilir veya sürücüsüz Klavye & Fare modu kullanılabilir)
+![Desktop clipboard with a blank editor on the left and three sample notes on the right, including a reminder to bring a tripod](docs/screenshots/clipboard.png)
 
----
+**To find a note**, enter a word in the search box above the history. In this example, searching for `tripod` leaves just the first reminder. The green badge on the matching note tells you it came from the phone. Double-click it to copy the text, then paste it into any desktop app.
 
-## Kurulum ve Çalıştırma
+**To send a new note**, type in the left panel and press **Ctrl+Enter**. Open **Clipboard** on Android to find the new text.
 
-### Hazır Kurulum Dosyaları (Önerilen)
+## Use your phone as a touchpad
 
-En güncel kurulum dosyalarını [GitHub Releases](https://github.com/AgaBridge/desktop/releases) sayfasından indirebilirsiniz:
+Open the green mouse tile on your computer and turn on the switch below the orange panel. Then open **Remote mouse** on Android. Look for **Remote mouse active** above the dotted area. The orange ring follows your finger as you move the pointer.
 
-- **Windows (`.exe` Kurulum):** `AgaBridge-Setup-*.exe` dosyasını indirip çalıştırın. Gömülü Java 25 içerdiği için harici Java kurulumu gerektirmez. Kurulum sihirbazı Türkçe ve İngilizce dil desteği, yönetici yetkisi gerektirmeden kurulum, masaüstü kısayolu ve Windows açılışında sistem tepsisinde otomatik başlatma (`--minimized`) seçenekleri sunar.
-- **Linux:** AppImage veya `.rpm` paketini indirip doğrudan çalıştırabilir veya sisteminize kurabilirsiniz.
+<table>
+<tr><th>Desktop</th><th>Android</th></tr>
+<tr>
+<td width="76%"><img src="docs/screenshots/mouse-desktop.png" alt="Remote mouse enabled with a movement event recorded beneath the pointer preview" /></td>
+<td width="24%"><img src="docs/screenshots/mouse-android.png" alt="Active Android touchpad with an orange ring marking a drag gesture" /></td>
+</tr>
+</table>
 
-### Kaynaktan Çalıştırma
+- **Move and click.** Slide one finger across the dotted area. Tap to left-click, press and hold to right-click, or use the two buttons at the bottom.
+- **Scroll and type.** Drag two fingers to scroll. Tap the keyboard icon beside **Speed** to type on the computer.
 
-```bash
-# Depoyu klonlayın
-git clone https://github.com/AgaBridge/desktop.git
-cd desktop
+If the pointer moves too far, lower the top desktop slider. The second slider adjusts scrolling independently.
 
-# Uygulamayı derleyip başlatın
-./gradlew run
-```
+## Play with a phone controller
 
-Windows üzerinde:
+Open the controller tile on your computer. Choose an input mode and turn on the switch above it. The example below uses keyboard and mouse mode, which maps the left stick to WASD and the A button to Space. Open **Gamepad** on Android and hold the phone sideways.
 
-```bat
-gradlew.bat run
-```
+<table>
+<tr><th>Desktop</th><th>Android</th></tr>
+<tr>
+<td width="48%"><img src="docs/screenshots/gamepad-desktop.png" alt="Desktop controller preview with A lit green in keyboard and mouse mode" /></td>
+<td width="52%"><img src="docs/screenshots/gamepad-android.png" alt="Landscape Android controller with the A button held down" /></td>
+</tr>
+</table>
 
-### Komut Satırı Seçenekleri
+**Check the controls before opening a game.** Hold **A** on your phone. The matching button should light up green in the desktop preview, as it does in both screenshots. Release it and move the left stick to check the direction.
 
-- Normal arayüzle başlatma: `./gradlew run`
-- Sistem tepsisinde küçültülmüş başlatma: `--minimized` veya `--tray`
-- Penceresiz (headless) arka plan servisi: `--service` (veya `--daemon`, `--headless`)
+If a stick moves when you lift your thumb, increase the dead zone with the slider above the preview. The switch below it shows network latency in milliseconds.
 
----
+## Mirror your Android screen
 
-## Arka Plan Servisi ve Tek-Örnek Yönetimi
+Pair over **Wi-Fi** and open the blue monitor tile on both devices. Mirroring requires FFmpeg on the computer. Bluetooth connections do not carry video.
 
-AgaBridge, pencere kapalıyken bile pano, bildirim, medya ve dosya senkronizasyonunu sürdürebilir. `InstanceCoordinator` sayesinde aynı makinede birden fazla örneğin `8765`/`8766` portlarında veya Bluetooth profilinde çakışması engellenir:
+<table>
+<tr><th>Desktop</th><th>Android</th></tr>
+<tr>
+<td width="74%"><img src="docs/screenshots/mirror-desktop.png" alt="Desktop showing a live view of the Android screen with the sharing timer at four seconds" /></td>
+<td width="26%"><img src="docs/screenshots/mirror-android.png" alt="Android sharing its screen with the Stop mirroring button visible and the plugin absent" /></td>
+</tr>
+</table>
 
-- Zaten çalışan bir GUI örneği (sistem tepsisinde gizli olsa dahi) varken uygulama tekrar açılırsa mevcut pencere öne getirilir.
-- Arka planda `--service` çalışırken masaüstü arayüzü açıldığında, GUI portları ve Bluetooth profilini temiz şekilde devralır.
+1. On Android, tap **Start mirroring** and approve the screen sharing prompt. The phone’s display appears on the right. Here, both screens show the same red timer at four seconds and the **Stop mirroring** button.
+2. If playback stutters, stop the stream, select **720p at 30 fps** on the left and restart mirroring from the computer. Approve the new request on your phone.
+3. Tap **Stop mirroring** on Android when you finish.
 
-### Servis Kurulum Betikleri
-
-- **Linux (`~/.config/autostart/agabridge.desktop` — varsa eski `systemd --user` servisini temizler):**
-  - Kurulum: `./scripts/install-service.sh`
-  - Kaldırma: `./scripts/uninstall-service.sh`
-- **Windows:**
-  - Kurulum: `scripts\install-service.bat`
-  - Kaldırma: `scripts\uninstall-service.bat`
-
-Aynı işlemler masaüstü uygulamasındaki **Ayarlar** sayfasından (`ServiceInstaller`) tek tıkla da yönetilebilir.
-
----
-
-## Platform Desteği ve Paketleme
-
-Depoda dağıtım paketleri üretmek için hazır betikler bulunur (`jpackage` / JDK 25 gerektirir):
-
-| Hedef | Betik | Çıktı / Açıklama |
-| --- | --- | --- |
-| Linux AppImage | `./scripts/build-appimage.sh` | Taşınabilir `AgaBridge` AppImage paketi |
-| Linux RPM (Fedora vb.) | `./scripts/build-rpm.sh` | `rpmbuild` + `jpackage` ile `.rpm` paketi |
-| Windows Kurulum (Windows'ta) | `scripts\build-windows-setup.bat` | `jpackage` (gömülü Java 25) + Inno Setup (`AgaBridge-Setup-0.1.0.exe`) |
-| Windows Kurulum (Linux'tan çapraz) | `./scripts/build-windows-installer.sh` | `makensis` + NSIS (`AgaBridge-Lite-Setup-0.1.0.exe`, harici Java 25 gerektirir) |
-| Dağıtım Klasörü | `./gradlew installDist` | `build/install/AgaBridge/` altında çalışmaya hazır paket |
-
----
-
-## Proje Yapısı
-
-```text
-.
-├── assets/                     # Uygulama logosu ve statik varlıklar
-├── scripts/                    # Sistem tepsisi, Bluetooth, medya yardımcısı, servis ve paketleme betikleri
-├── src/agabridge/
-│   ├── Main.java               # Giriş noktası (GUI ve --service modu)
-│   ├── model/                  # Ayar, bağlantı durumu, pano ve bildirim veri modelleri
-│   ├── protocol/               # SyncMessage, PairingPayload, DiscoveryPacket, SessionCrypto
-│   ├── service/                # LAN/Bluetooth taşıma, pano, fare, oyun kolu, ekran yansıtma, medya, bildirim servisleri
-│   └── ui/                     # Özel çizimli koyu tema, Bento sayfaları, komut paleti, zoom ve tepsi köprüsü
-├── test/agabridge/
-│   └── CoreVerificationTest.java
-└── build.gradle
-```
-
----
-
-## Doğrulama Testleri
-
-Masaüstü çekirdek katmanı (`PairingPayload`, `SyncMessage`, `DiscoveryPacket`, `SessionCrypto`, ayar/pano kalıcılığı, gerçek LAN TCP soketi, UDP keşfi, yeniden bağlanma, ekran yansıtma akışı ve tek-örnek koordinasyonu) `test/agabridge/CoreVerificationTest.java` ile doğrulanır:
-
-```bash
-./gradlew test
-```
-
-Alternatif olarak doğrudan `javac` / `java` ile çalıştırmak için:
-
-```bash
-./gradlew installDist
-mkdir -p build/test-classes
-javac -cp "build/install/AgaBridge/lib/*" -d build/test-classes test/agabridge/CoreVerificationTest.java
-java -ea -cp "build/test-classes:build/install/AgaBridge/lib/*" agabridge.CoreVerificationTest
-```
-
----
-
-## Lisans
-
-Bu proje **GNU General Public License v3.0 (GPL-3.0)** ile lisanslanmıştır. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakabilirsiniz.
-
----
-
-## Geliştirme Süreci ve Yapay Zeka Desteği
-
-Bu proje geliştirilirken **yapay zeka araçlarından aktif olarak yardım alınmıştır**. Mimari tasarım kararları, protokol ve şifreleme implementasyonu, Linux/Windows düşük seviye sistem entegrasyonları (FFM, `/dev/uinput`, BlueZ D-Bus, Winsock2, MPRIS2/SMTC), özel çizimli arayüz bileşenleri, hata ayıklama ve test süreçlerinin büyük bir bölümü yapay zeka destekli eşli programlama (AI-assisted development) yaklaşımıyla geliştirilmiş ve insan denetiminde gerçek cihazlar üzerinde test edilerek şekillendirilmiştir.
-
-Projenin Android tarafı için: [github.com/AgaBridge/android](https://github.com/AgaBridge/android)
+**What does “Plugin missing” mean?** You can still view the screen. To tap or scroll on the phone from your computer, install the optional Android plugin and enable touch control in its settings.
