@@ -10,7 +10,6 @@ import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -18,20 +17,15 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.RenderingHints;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.awt.event.MouseMotionAdapter;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
-import java.util.function.IntConsumer;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 
@@ -72,50 +66,33 @@ public class RemoteGamepadView extends JPanel {
 
         setOpaque(false);
         setLayout(new BorderLayout(0, 0));
-        setBorder(new EmptyBorder(16, 24, 16, 18));
-
-        JPanel allStack = new JPanel();
-        allStack.setOpaque(false);
-        allStack.setLayout(new BoxLayout(allStack, BoxLayout.Y_AXIS));
-        allStack.setBorder(new EmptyBorder(2, 0, 4, 6));
-        allStack.add(buildControlCard());
-        allStack.add(Box.createVerticalStrut(10));
-        allStack.add(buildTuningCard(initialShowLatency));
-        allStack.add(Box.createVerticalStrut(10));
-        allStack.add(buildPreviewCard());
-
-        ScrollablePanel wrap = new ScrollablePanel(new BorderLayout());
-        wrap.add(allStack, BorderLayout.NORTH);
-
-        JScrollPane scroll = new JScrollPane(wrap);
-        scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
-        ModernScrollBarUI.styleScrollPane(scroll, false);
-
-        add(scroll, BorderLayout.CENTER);
+        setBorder(new EmptyBorder(4, 22, 20, 22));
+        JPanel control = Karo.stack(Karo.hero("Oyun kolu", "Telefonla oyna", "game"), buildControlCard());
+        JPanel display = Karo.stack(buildTuningCard(initialShowLatency), buildPreviewCard());
+        add(Karo.columns(control, display, .43, 860));
         refreshStateLabels();
     }
 
     private JPanel buildControlCard() {
         RoundedPanel card = new RoundedPanel(18, Theme.BG_CARD, Theme.BORDER);
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setBorder(new EmptyBorder(14, 18, 14, 18));
+        card.setBorder(new EmptyBorder(20, 20, 20, 20));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JPanel headerRow = new JPanel(new BorderLayout(12, 0));
+        JPanel headerRow = Karo.compactRow(new BorderLayout(12, 0));
         headerRow.setOpaque(false);
         headerRow.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JPanel titleGroup = new JPanel(new WrapLayout(FlowLayout.LEFT, 10, 2));
+        JPanel titleGroup = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
         titleGroup.setOpaque(false);
         titleGroup.setMinimumSize(new Dimension(0, 0));
 
-        JLabel title = new JLabel("Telefondan Oyun Kolu (Gamepad)");
+        JLabel title = new JLabel("Kumanda");
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
 
         stateBadge = new RoundedPanel(12, Theme.WARNING_BG, Theme.WARNING, new FlowLayout(FlowLayout.CENTER, 8, 3));
-        stateBadgeLabel = new JLabel("Pasif");
+        stateBadgeLabel = new JLabel("Kapalı");
         stateBadgeLabel.setFont(Theme.FONT_SMALL);
         stateBadgeLabel.setForeground(Theme.WARNING);
         stateBadge.add(stateBadgeLabel);
@@ -129,17 +106,22 @@ public class RemoteGamepadView extends JPanel {
         headerRow.add(centerVertically(controlToggle), BorderLayout.EAST);
 
         WrapLabel desc = new WrapLabel(
-                "Sürücülü modda gerçek kontrolcü (uinput / vJoy / ViGEm), sürücüsüz modda WASD + Fare olarak çalışır.",
+                "Telefonun oyunlara nasıl giriş göndereceğini seç.",
                 Theme.FONT_BODY,
                 Theme.TEXT_SECONDARY
         );
 
-        JPanel modeRow = new JPanel(new WrapLayout(FlowLayout.LEFT, 6, 6));
+        JPanel modeRow = new JPanel(new java.awt.GridLayout(0, 2, 8, 8));
         modeRow.setOpaque(false);
         modeRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         for (DriverMode mode : DriverMode.values()) {
             StyledButton btn = new StyledButton(
-                    mode.getLabel(),
+                    switch (mode) {
+                        case AUTO -> "Otomatik";
+                        case VJOY -> "vJoy";
+                        case XBOX_DRIVER -> "Xbox 360";
+                        case KEYBOARD_MOUSE -> "Klavye ve fare";
+                    },
                     Theme.BG_INPUT,
                     Theme.BG_CARD_ALT,
                     Theme.TEXT_SECONDARY,
@@ -147,16 +129,17 @@ public class RemoteGamepadView extends JPanel {
                     Theme.FONT_SMALL,
                     Theme.BORDER_SUBTLE
             );
-            btn.setMinHeight(26);
+            btn.setToolTipText(mode.getLabel());
+            btn.setMinHeight(40);
             btn.setMargin(new Insets(4, 10, 4, 10));
             btn.addActionListener(e -> handleModeSelected(mode));
             modeButtons.put(mode, btn);
             modeRow.add(btn);
         }
 
-        modeHintLabel = new WrapLabel(" ", Theme.FONT_SMALL, Theme.TEXT_MUTED);
+        modeHintLabel = new WrapLabel(" ", Theme.FONT_BODY, Theme.TEXT_SECONDARY);
 
-        JPanel metaRow = new JPanel(new BorderLayout(10, 4));
+        JPanel metaRow = Karo.compactRow(new BorderLayout(10, 10));
         metaRow.setOpaque(false);
         metaRow.setAlignmentX(Component.LEFT_ALIGNMENT);
 
@@ -176,7 +159,7 @@ public class RemoteGamepadView extends JPanel {
                 "Kur",
                 Theme.ACCENT,
                 Theme.ACCENT_HOVER,
-                Color.WHITE,
+                Theme.PILL_ACTIVE_FG,
                 10,
                 Theme.FONT_SMALL,
                 Theme.ACCENT
@@ -206,21 +189,21 @@ public class RemoteGamepadView extends JPanel {
         backendGroup.add(backendLabel, BorderLayout.CENTER);
         backendGroup.add(driverBtns, BorderLayout.EAST);
 
-        latencyInfoLabel = new JLabel("Ağ Gecikmesi: --");
+        latencyInfoLabel = new JLabel("Gecikme  ·  --");
         latencyInfoLabel.setFont(Theme.FONT_SMALL);
         latencyInfoLabel.setForeground(Theme.TEXT_SECONDARY);
 
         metaRow.add(backendGroup, BorderLayout.CENTER);
-        metaRow.add(centerVertically(latencyInfoLabel), BorderLayout.EAST);
+        metaRow.add(latencyInfoLabel, BorderLayout.SOUTH);
 
         card.add(headerRow);
-        card.add(Box.createVerticalStrut(8));
+        card.add(Box.createVerticalStrut(16));
         card.add(desc);
-        card.add(Box.createVerticalStrut(8));
+        card.add(Box.createVerticalStrut(16));
         card.add(modeRow);
-        card.add(Box.createVerticalStrut(6));
+        card.add(Box.createVerticalStrut(16));
         card.add(modeHintLabel);
-        card.add(Box.createVerticalStrut(6));
+        card.add(Box.createVerticalStrut(16));
         card.add(metaRow);
         return card;
     }
@@ -235,10 +218,10 @@ public class RemoteGamepadView extends JPanel {
     private JPanel buildTuningCard(boolean initialShowLatency) {
         RoundedPanel card = new RoundedPanel(18, Theme.BG_CARD, Theme.BORDER);
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setBorder(new EmptyBorder(12, 18, 12, 18));
+        card.setBorder(new EmptyBorder(20, 20, 20, 20));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel title = new JLabel("Kol ve Gecikme Ayarları");
+        JLabel title = new JLabel("Hassasiyet ve gecikme");
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -249,7 +232,7 @@ public class RemoteGamepadView extends JPanel {
         deadzoneValueLabel.setForeground(Theme.TEXT_PRIMARY);
         deadzoneValueLabel.setPreferredSize(new Dimension(48, 22));
 
-        DarkSlider dzSlider = new DarkSlider(0, 25, initialDz, val -> {
+        KaroSlider dzSlider = new KaroSlider(0, 25, initialDz, val -> {
             gamepadService.setDeadzonePercent(val);
             deadzoneValueLabel.setText("%" + val);
         });
@@ -262,9 +245,9 @@ public class RemoteGamepadView extends JPanel {
 
         card.add(title);
         card.add(Box.createVerticalStrut(12));
-        card.add(sliderRow("Analog Ölü Bölge (Deadzone)", dzSlider, deadzoneValueLabel));
+        card.add(sliderRow("Ölü bölge", dzSlider, deadzoneValueLabel));
         card.add(Box.createVerticalStrut(10));
-        card.add(toggleRow("Canlı ağ gecikmesini (ms) ölç ve göster", latencyToggle));
+        card.add(toggleRow("Ağ gecikmesini göster (ms)", latencyToggle));
         return card;
     }
 
@@ -273,7 +256,7 @@ public class RemoteGamepadView extends JPanel {
         card.setBorder(new EmptyBorder(12, 18, 14, 18));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel title = new JLabel("Canlı Giriş Önizlemesi (Telefon Oranı)");
+        JLabel title = new JLabel("Canlı önizleme");
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
         title.setMinimumSize(new Dimension(0, 0));
@@ -385,22 +368,22 @@ public class RemoteGamepadView extends JPanel {
             latencyToggle.setSelected(show, false);
         }
         if (!show) {
-            latencyInfoLabel.setText("Ağ Gecikmesi: Kapalı");
+            latencyInfoLabel.setText("Gecikme  ·  Kapalı");
             latencyInfoLabel.setForeground(Theme.TEXT_MUTED);
         }
     }
 
     public void updateLatency(double rttMs, boolean active) {
         if (!active) {
-            latencyInfoLabel.setText("Ağ Gecikmesi: Kapalı");
+            latencyInfoLabel.setText("Gecikme  ·  Kapalı");
             latencyInfoLabel.setForeground(Theme.TEXT_MUTED);
             return;
         }
         if (rttMs < 0) {
-            latencyInfoLabel.setText("Ağ Gecikmesi: --");
+            latencyInfoLabel.setText("Gecikme  ·  --");
             latencyInfoLabel.setForeground(Theme.TEXT_SECONDARY);
         } else {
-            latencyInfoLabel.setText(String.format(Locale.US, "Ağ Gecikmesi: %.1f ms", rttMs));
+            latencyInfoLabel.setText(String.format(Locale.US, "Gecikme  ·  %.1f ms", rttMs));
             latencyInfoLabel.setForeground(rttMs <= 15.0 ? Theme.SUCCESS : (rttMs <= 45.0 ? Theme.WARNING : Theme.DANGER));
         }
     }
@@ -415,12 +398,12 @@ public class RemoteGamepadView extends JPanel {
             stateBadge.setBackground(Theme.SUCCESS_BG);
             stateBadge.setBorderColor(Theme.SUCCESS);
             stateBadgeLabel.setForeground(Theme.SUCCESS);
-            stateBadgeLabel.setText("Aktif");
+            stateBadgeLabel.setText("Açık");
         } else {
             stateBadge.setBackground(Theme.WARNING_BG);
             stateBadge.setBorderColor(Theme.WARNING);
             stateBadgeLabel.setForeground(Theme.WARNING);
-            stateBadgeLabel.setText("Pasif");
+            stateBadgeLabel.setText("Kapalı");
         }
         String label = gamepadService.getBackendLabel();
         if (!driverInstalling) {
@@ -442,11 +425,11 @@ public class RemoteGamepadView extends JPanel {
             entry.getValue().setColors(
                     chosen ? Theme.ACCENT : Theme.BG_INPUT,
                     chosen ? Theme.ACCENT_HOVER : Theme.BG_CARD_ALT,
-                    chosen ? Color.WHITE : Theme.TEXT_SECONDARY
+                    chosen ? Theme.PILL_ACTIVE_FG : Theme.TEXT_SECONDARY
             );
         }
         if (selectedMode == DriverMode.KEYBOARD_MOUSE || label.contains("Klavye & Fare")) {
-            modeHintLabel.setText("Sürücüsüz Eşleme: Sol=WASD • Sağ/Kamera=Fare • RT/LT=Sol/Sağ Tık • A=Space • B=Ctrl • X=E • Y=R • L3=Shift");
+            modeHintLabel.setText("Sol çubuk  ·  WASD      Sağ çubuk  ·  Fare\nRT / LT  ·  Sol / sağ tık      L3  ·  Shift\nA  ·  Boşluk      B  ·  Ctrl      X  ·  E      Y  ·  R");
         } else if (selectedMode == DriverMode.VJOY) {
             modeHintLabel.setText("Windows'ta vJoy sürücüsü (vJoyInterface.dll) kurulu olmalıdır; genel HID Joystick olarak çalışır.");
         } else if (selectedMode == DriverMode.XBOX_DRIVER) {
@@ -457,20 +440,17 @@ public class RemoteGamepadView extends JPanel {
         backendLabel.setToolTipText("Sürücü: " + label);
     }
 
-    private JPanel sliderRow(String labelText, DarkSlider slider, JLabel valueLabel) {
+    private JPanel sliderRow(String labelText, KaroSlider slider, JLabel valueLabel) {
         JPanel row = new JPanel(new BorderLayout(12, 0));
         row.setOpaque(false);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         WrapLabel label = new WrapLabel(labelText, Theme.FONT_BODY, Theme.TEXT_SECONDARY);
 
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        right.setOpaque(false);
-        right.add(slider);
-        right.add(valueLabel);
-
         row.add(label, BorderLayout.CENTER);
-        row.add(centerVertically(right), BorderLayout.EAST);
+        valueLabel.setForeground(Theme.ACCENT);
+        row.add(valueLabel, BorderLayout.EAST);
+        row.add(slider, BorderLayout.SOUTH);
         return row;
     }
 
@@ -518,10 +498,10 @@ public class RemoteGamepadView extends JPanel {
 
             // Telefon govdesi ve ekrani
             g2.setColor(Theme.BG_SHELL);
-            g2.fillRoundRect(px, py, pw, ph, 26, 26);
+            g2.fillRoundRect(px, py, pw, ph, 56, 56);
             g2.setColor(Theme.BORDER);
             g2.setStroke(new BasicStroke(1.6f));
-            g2.drawRoundRect(px, py, pw - 1, ph - 1, 26, 26);
+            g2.drawRoundRect(px, py, pw - 1, ph - 1, 56, 56);
 
             int minDim = Math.min(pw, ph);
             int stickR = (int) Math.round(Math.min(minDim * 0.24, pw * 0.11));
@@ -548,7 +528,7 @@ public class RemoteGamepadView extends JPanel {
 
             // Y / X / B / A elmas
             drawFaceBtn(g2, px + (int) (pw * 0.85), py + (int) (ph * 0.30), faceR, "Y", Theme.WARNING, isPressed("Y"));
-            drawFaceBtn(g2, px + (int) (pw * 0.77), py + (int) (ph * 0.47), faceR, "X", Theme.ACCENT, isPressed("X"));
+            drawFaceBtn(g2, px + (int) (pw * 0.77), py + (int) (ph * 0.47), faceR, "X", new Color(0xb8a3ff), isPressed("X"));
             drawFaceBtn(g2, px + (int) (pw * 0.93), py + (int) (ph * 0.47), faceR, "B", Theme.DANGER, isPressed("B"));
             drawFaceBtn(g2, px + (int) (pw * 0.85), py + (int) (ph * 0.64), faceR, "A", Theme.SUCCESS, isPressed("A"));
 
@@ -589,14 +569,14 @@ public class RemoteGamepadView extends JPanel {
             g2.fillRoundRect(x, y, w, h, 12, 12);
             g2.setColor(active ? Theme.ACCENT : Theme.BORDER);
             g2.drawRoundRect(x, y, w, h, 12, 12);
-            g2.setColor(active ? Color.WHITE : Theme.TEXT_SECONDARY);
+            g2.setColor(active ? Theme.PILL_ACTIVE_FG : Theme.TEXT_SECONDARY);
             g2.setFont(Theme.uiFont(Font.BOLD, 10));
             int sw = g2.getFontMetrics().stringWidth(label);
             g2.drawString(label, cx - sw / 2, cy + 4);
         }
 
         private static void drawStick(Graphics2D g2, int cx, int cy, int r, int ax, int ay, String label, boolean clickDown) {
-            g2.setColor(new Color(20, 20, 24));
+            g2.setColor(Theme.BG_INPUT);
             g2.fillOval(cx - r, cy - r, r * 2, r * 2);
             g2.setColor(clickDown ? Theme.ACCENT : Theme.BORDER);
             g2.setStroke(new BasicStroke(1.5f));
@@ -606,7 +586,7 @@ public class RemoteGamepadView extends JPanel {
             int travel = Math.max(4, (int) Math.round(r - knobR * 0.65));
             int dx = (int) Math.round((ax / 32767.0) * travel);
             int dy = (int) Math.round((ay / 32767.0) * travel);
-            g2.setColor((ax != 0 || ay != 0 || clickDown) ? Theme.ACCENT : new Color(39, 39, 48));
+            g2.setColor((ax != 0 || ay != 0 || clickDown) ? Theme.ACCENT : Theme.BG_CARD_ALT);
             g2.fillOval(cx + dx - knobR, cy + dy - knobR, knobR * 2, knobR * 2);
             g2.setColor(Color.WHITE);
             g2.setFont(Theme.uiFont(Font.BOLD, 10));
@@ -635,79 +615,10 @@ public class RemoteGamepadView extends JPanel {
             g2.fillOval(cx - r, cy - r, r * 2, r * 2);
             g2.setColor(active ? accent : new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), 130));
             g2.drawOval(cx - r, cy - r, r * 2, r * 2);
-            g2.setColor(active ? Color.WHITE : Theme.TEXT_PRIMARY);
+            g2.setColor(active ? Theme.PILL_ACTIVE_FG : Theme.TEXT_PRIMARY);
             g2.setFont(Theme.uiFont(Font.BOLD, 11));
             int sw = g2.getFontMetrics().stringWidth(label);
             g2.drawString(label, cx - sw / 2, cy + 4);
-        }
-    }
-
-    private static final class DarkSlider extends JComponent {
-        private final int min;
-        private final int max;
-        private int value;
-        private final IntConsumer onChange;
-
-        DarkSlider(int min, int max, int initial, IntConsumer onChange) {
-            this.min = min;
-            this.max = max;
-            this.value = Math.max(min, Math.min(max, initial));
-            this.onChange = onChange;
-
-            setPreferredSize(new Dimension(175, 24));
-            setMinimumSize(new Dimension(110, 24));
-            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-
-            addMouseListener(new MouseAdapter() {
-                @Override
-                public void mousePressed(MouseEvent e) {
-                    updateFromX(e.getX());
-                }
-            });
-            addMouseMotionListener(new MouseMotionAdapter() {
-                @Override
-                public void mouseDragged(MouseEvent e) {
-                    updateFromX(e.getX());
-                }
-            });
-        }
-
-        private void updateFromX(int x) {
-            int pad = 9;
-            int trackW = Math.max(1, getWidth() - pad * 2);
-            double ratio = Math.max(0.0, Math.min(1.0, (x - pad) / (double) trackW));
-            int next = min + (int) Math.round(ratio * (max - min));
-            if (next != value) {
-                value = next;
-                repaint();
-                if (onChange != null) {
-                    onChange.accept(value);
-                }
-            }
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-
-            int pad = 9;
-            int w = getWidth();
-            int cy = getHeight() / 2;
-            int trackW = Math.max(1, w - pad * 2);
-            double ratio = (value - min) / (double) (max - min);
-            int thumbX = pad + (int) Math.round(ratio * trackW);
-
-            g2.setColor(Theme.BG_CARD_ALT);
-            g2.fillRoundRect(pad, cy - 3, trackW, 6, 6, 6);
-
-            g2.setColor(Theme.ACCENT);
-            g2.fillRoundRect(pad, cy - 3, Math.max(6, thumbX - pad), 6, 6, 6);
-
-            g2.setColor(Theme.TEXT_PRIMARY);
-            g2.fillOval(thumbX - 7, cy - 7, 14, 14);
-
-            g2.dispose();
         }
     }
 }

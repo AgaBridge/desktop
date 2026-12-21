@@ -10,7 +10,6 @@ import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridBagLayout;
@@ -115,7 +114,7 @@ public class ScreenMirrorView extends JPanel {
 
         setOpaque(false);
         setLayout(new BorderLayout());
-        setBorder(new EmptyBorder(16, 22, 14, 22));
+        setBorder(new EmptyBorder(4, 22, 20, 22));
 
         this.dockHostPanel = new JPanel(new BorderLayout());
         this.dockHostPanel.setOpaque(false);
@@ -145,32 +144,44 @@ public class ScreenMirrorView extends JPanel {
     }
 
     private JPanel buildStagePanel() {
-        JPanel stage = new JPanel(new BorderLayout(0, 10));
-        stage.setOpaque(false);
-
-        stage.add(buildTopToolbar(), BorderLayout.NORTH);
+        JPanel stage = Karo.panel(new BorderLayout(14, 0));
+        ScrollablePanel controls = new ScrollablePanel(new BorderLayout());
+        JPanel group = Karo.stack(Karo.hero("Ekran", "Telefonu yansıt", "screen"),
+                buildTopToolbar(), buildBottomNavBar());
+        controls.add(group, BorderLayout.NORTH);
+        javax.swing.JScrollPane scroll = Karo.scroll(controls);
+        stage.add(scroll, BorderLayout.WEST);
+        stage.addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override public void componentResized(java.awt.event.ComponentEvent e) {
+                int width = Math.max(282, Math.min(Theme.scaled(324), stage.getWidth() * 46 / 100));
+                if (scroll.getWidth() != width) {
+                    scroll.setPreferredSize(new Dimension(width, 0));
+                    stage.revalidate();
+                }
+            }
+        });
+        scroll.setPreferredSize(new Dimension(324, 0));
         screenCanvas = new ScreenCanvasPanel();
         stage.add(screenCanvas, BorderLayout.CENTER);
-        stage.add(buildBottomNavBar(), BorderLayout.SOUTH);
         return stage;
     }
 
     private JPanel buildTopToolbar() {
-        RoundedPanel card = new RoundedPanel(16, Theme.BG_CARD, Theme.BORDER, new WrapLayout(FlowLayout.LEFT, 8, 6));
-        card.setBorder(new EmptyBorder(6, 10, 6, 10));
-
+        JPanel card = Karo.card(new BorderLayout(0, 10));
+        card.setBorder(new EmptyBorder(14, 16, 14, 16));
+        JPanel presets = Karo.panel(new java.awt.GridLayout(0, 1, 0, 6));
         startStopBtn = new StyledButton(
-                "Yansıtmayı Başlat",
+                "Yansıtmayı başlat",
                 Theme.ACCENT,
                 Theme.ACCENT_HOVER,
-                Color.WHITE,
+                Theme.PILL_ACTIVE_FG,
                 10,
                 Theme.FONT_SMALL_BOLD
         );
         startStopBtn.setMinHeight(30);
         startStopBtn.setMargin(new Insets(5, 13, 5, 13));
         startStopBtn.addActionListener(e -> handleStartStopClicked());
-        card.add(startStopBtn);
+        card.add(Karo.label("Görüntü kalitesi", Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
 
         for (QualityPreset preset : QualityPreset.values()) {
             StyledButton presetBtn = new StyledButton(
@@ -186,7 +197,7 @@ public class ScreenMirrorView extends JPanel {
             presetBtn.setMargin(new Insets(4, 9, 4, 9));
             presetBtn.addActionListener(e -> selectPreset(preset));
             presetButtons.add(presetBtn);
-            card.add(presetBtn);
+            presets.add(presetBtn);
         }
 
         streamBadge = new RoundedPanel(10, Theme.BG_INPUT, Theme.BORDER_SUBTLE, new FlowLayout(FlowLayout.CENTER, 8, 4));
@@ -196,13 +207,13 @@ public class ScreenMirrorView extends JPanel {
         streamBadge.add(streamBadgeLabel);
 
         touchBadge = new RoundedPanel(10, Theme.WARNING_BG, Theme.WARNING, new FlowLayout(FlowLayout.CENTER, 8, 4));
-        touchBadgeLabel = new JLabel("Sadece İzleme");
+        touchBadgeLabel = new JLabel("Yalnızca izleme");
         touchBadgeLabel.setFont(Theme.FONT_SMALL);
         touchBadgeLabel.setForeground(Theme.WARNING);
         touchBadge.add(touchBadgeLabel);
 
         popOutBtn = new StyledButton(
-                "Ayrı Pencere",
+                "Ayrı pencerede aç",
                 Theme.BG_INPUT,
                 Theme.BG_CARD_ALT,
                 Theme.TEXT_PRIMARY,
@@ -214,21 +225,28 @@ public class ScreenMirrorView extends JPanel {
         popOutBtn.setMargin(new Insets(4, 11, 4, 11));
         popOutBtn.addActionListener(e -> togglePopOut());
 
-        card.add(streamBadge);
-        card.add(touchBadge);
-        card.add(popOutBtn);
+        card.add(presets, BorderLayout.CENTER);
+        JPanel status = Karo.panel(new java.awt.GridLayout(0, 1, 0, 5));
+        status.add(streamBadge);
+        status.add(touchBadge);
+        status.add(startStopBtn);
+        status.add(popOutBtn);
+        card.add(status, BorderLayout.SOUTH);
         return card;
     }
 
     private JPanel buildBottomNavBar() {
-        RoundedPanel nav = new RoundedPanel(14, Theme.BG_CARD, Theme.BORDER, new WrapLayout(FlowLayout.CENTER, 8, 6));
-        nav.setBorder(new EmptyBorder(3, 6, 3, 6));
-        nav.add(createNavButton("◁ Geri", "ACTION|BACK"));
-        nav.add(createNavButton("○ Ana Ekran", "ACTION|HOME"));
-        nav.add(createNavButton("▢ Son Uygulamalar", "ACTION|RECENTS"));
-        nav.add(createNavButton("▾ Bildirimler", "ACTION|NOTIFICATIONS"));
+        JPanel card = Karo.card(new BorderLayout(0, 8));
+        card.setBorder(new EmptyBorder(14, 16, 14, 16));
+        card.add(Karo.label("Telefon tuşları", Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        JPanel nav = Karo.panel(new java.awt.GridLayout(0, 2, 6, 6));
+        nav.add(createNavButton("Geri", "ACTION|BACK"));
+        nav.add(createNavButton("Ana ekran", "ACTION|HOME"));
+        nav.add(createNavButton("Son açılanlar", "ACTION|RECENTS"));
+        nav.add(createNavButton("Bildirimler", "ACTION|NOTIFICATIONS"));
         nav.add(createNavButton("Kilit", "ACTION|LOCK"));
-        return nav;
+        card.add(nav);
+        return card;
     }
 
     private StyledButton createNavButton(String label, String actionPayload) {
@@ -242,7 +260,7 @@ public class ScreenMirrorView extends JPanel {
                 Theme.BORDER_SUBTLE
         );
         btn.setMinHeight(28);
-        btn.setMargin(new Insets(4, 12, 4, 12));
+        btn.setMargin(new Insets(4, 4, 4, 4));
         btn.addActionListener(e -> sendTouchOrWarn(actionPayload));
         return btn;
     }
@@ -271,7 +289,7 @@ public class ScreenMirrorView extends JPanel {
         actions.setOpaque(false);
 
         StyledButton bringFrontBtn = new StyledButton(
-                "Öne Getir",
+                "Öne getir",
                 Theme.BG_INPUT,
                 Theme.BG_CARD_ALT,
                 Theme.TEXT_PRIMARY,
@@ -288,10 +306,10 @@ public class ScreenMirrorView extends JPanel {
         });
 
         StyledButton dockBackBtn = new StyledButton(
-                "Ana Pencereye Al",
+                "Ana pencereye al",
                 Theme.ACCENT,
                 Theme.ACCENT_HOVER,
-                Color.WHITE,
+                Theme.PILL_ACTIVE_FG,
                 10,
                 Theme.FONT_BODY_BOLD
         );
@@ -300,6 +318,10 @@ public class ScreenMirrorView extends JPanel {
         actions.add(bringFrontBtn);
         actions.add(dockBackBtn);
 
+        javax.swing.JComponent monitor = Karo.art("screen", 150, 112);
+        monitor.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
+        card.add(monitor);
+        card.add(Box.createVerticalStrut(12));
         card.add(title);
         card.add(Box.createVerticalStrut(8));
         card.add(sub);
@@ -548,8 +570,9 @@ public class ScreenMirrorView extends JPanel {
 
         popoutDockBar = buildPopoutDockBar();
 
-        JPanel frameRoot = new JPanel(new BorderLayout(0, 0));
+        JPanel frameRoot = new JPanel(new BorderLayout(0, 7));
         frameRoot.setBackground(Theme.BG_SHELL);
+        frameRoot.setBorder(new EmptyBorder(7, 7, 7, 7));
         frameRoot.add(screenCanvas, BorderLayout.CENTER);
         frameRoot.add(popoutDockBar, BorderLayout.SOUTH);
         popoutFrame.setContentPane(frameRoot);
@@ -606,12 +629,8 @@ public class ScreenMirrorView extends JPanel {
     }
 
     private JPanel buildPopoutDockBar() {
-        JPanel dock = new JPanel(new FlowLayout(FlowLayout.CENTER, 4, 4));
-        dock.setBackground(new Color(18, 18, 22));
-        dock.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER_SUBTLE),
-                new EmptyBorder(1, 6, 2, 6)
-        ));
+        JPanel dock = new RoundedPanel(19, Theme.BG_CARD, null, new WrapLayout(FlowLayout.CENTER, 4, 4));
+        dock.setBorder(new EmptyBorder(3, 6, 3, 6));
 
         PopoutIconButton backBtn = new PopoutIconButton(PopoutIconButton.IconKind.BACK, "Geri (Sağ tık)");
         backBtn.addActionListener(e -> sendTouchOrWarn("ACTION|BACK"));
@@ -632,7 +651,7 @@ public class ScreenMirrorView extends JPanel {
         divider.setBackground(Theme.BORDER);
         divider.setPreferredSize(new Dimension(1, 18));
 
-        popoutStartStopBtn = new PopoutIconButton(PopoutIconButton.IconKind.PLAY, "Yansıtmayı Başlat");
+        popoutStartStopBtn = new PopoutIconButton(PopoutIconButton.IconKind.PLAY, "Yansıtmayı başlat");
         popoutStartStopBtn.addActionListener(e -> handleStartStopClicked());
 
         popoutPinBtn = new PopoutIconButton(PopoutIconButton.IconKind.PIN, "Her Zaman Üstte");
@@ -641,7 +660,7 @@ public class ScreenMirrorView extends JPanel {
         popoutQualityBtn = new PopoutIconButton(PopoutIconButton.IconKind.QUALITY, "Kalite ve Durum");
         popoutQualityBtn.addActionListener(e -> showPopoutQualityMenu());
 
-        PopoutIconButton dockBackBtn = new PopoutIconButton(PopoutIconButton.IconKind.DOCK_BACK, "Ana Pencereye Al");
+        PopoutIconButton dockBackBtn = new PopoutIconButton(PopoutIconButton.IconKind.DOCK_BACK, "Ana pencereye al");
         dockBackBtn.addActionListener(e -> dockBack());
 
         dock.add(backBtn);
@@ -691,6 +710,7 @@ public class ScreenMirrorView extends JPanel {
         touchHdr.setBorder(new EmptyBorder(0, 8, 5, 8));
         touchHdr.setAlignmentX(Component.LEFT_ALIGNMENT);
 
+        stack.add(Karo.hero("Kalite", "", "screen"));
         stack.add(statusHdr);
         stack.add(touchHdr);
         stack.add(buildMenuDivider());
@@ -779,15 +799,15 @@ public class ScreenMirrorView extends JPanel {
     private void refreshUiState() {
         if (streaming) {
             startStopBtn.setText("Durdur");
-            startStopBtn.setColors(Theme.DANGER, Theme.DANGER_HOVER, Color.WHITE);
+            startStopBtn.setColors(Theme.DANGER_HOVER, Theme.DANGER_HOVER.darker(), Theme.TEXT_PRIMARY);
             startStopBtn.setEnabled(true);
         } else if (pendingApproval) {
-            startStopBtn.setText("İptal Et (Onay Bekleniyor)");
+            startStopBtn.setText("İsteği iptal et");
             startStopBtn.setColors(Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.WARNING);
             startStopBtn.setEnabled(true);
         } else {
-            startStopBtn.setText("Yansıtmayı Başlat");
-            startStopBtn.setColors(Theme.ACCENT, Theme.ACCENT_HOVER, Color.WHITE);
+            startStopBtn.setText("Yansıtmayı başlat");
+            startStopBtn.setColors(Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG);
             startStopBtn.setEnabled(connected && connectionMode != ConnectionMode.BLUETOOTH);
         }
 
@@ -797,7 +817,7 @@ public class ScreenMirrorView extends JPanel {
             presetButtons.get(i).setColors(
                     chosen ? Theme.ACCENT : Theme.BG_INPUT,
                     chosen ? Theme.ACCENT_HOVER : Theme.BG_CARD_ALT,
-                    chosen ? Color.WHITE : Theme.TEXT_SECONDARY
+                    chosen ? Theme.PILL_ACTIVE_FG : Theme.TEXT_SECONDARY
             );
         }
 
@@ -811,7 +831,7 @@ public class ScreenMirrorView extends JPanel {
             streamBadge.setBackground(Theme.WARNING_BG);
             streamBadge.setBorderColor(Theme.WARNING);
             streamBadgeLabel.setForeground(Theme.WARNING);
-            streamBadgeLabel.setText("Telefondan Onay Bekleniyor");
+            streamBadgeLabel.setText("Onay bekleniyor");
         } else {
             streamBadge.setBackground(Theme.BG_INPUT);
             streamBadge.setBorderColor(Theme.BORDER_SUBTLE);
@@ -828,10 +848,10 @@ public class ScreenMirrorView extends JPanel {
             touchBadge.setBackground(Theme.WARNING_BG);
             touchBadge.setBorderColor(Theme.WARNING);
             touchBadgeLabel.setForeground(Theme.WARNING);
-            touchBadgeLabel.setText("Sadece İzleme");
+            touchBadgeLabel.setText("Yalnızca izleme");
         }
 
-        popOutBtn.setText(poppedOut ? "Ana Pencereye Al" : "Ayrı Pencere");
+        popOutBtn.setText(poppedOut ? "Ana pencereye al" : "Ayrı pencerede aç");
 
         if (popoutStartStopBtn != null) {
             if (streaming) {
@@ -847,7 +867,7 @@ public class ScreenMirrorView extends JPanel {
             } else {
                 popoutStartStopBtn.setIconKind(PopoutIconButton.IconKind.PLAY);
                 popoutStartStopBtn.setAccentState(Theme.ACCENT, true);
-                popoutStartStopBtn.setToolTipText("Yansıtmayı Başlat");
+                popoutStartStopBtn.setToolTipText("Yansıtmayı başlat");
                 popoutStartStopBtn.setEnabled(connected && connectionMode != ConnectionMode.BLUETOOTH);
             }
         }
@@ -1102,11 +1122,8 @@ public class ScreenMirrorView extends JPanel {
                 g2.setColor(Theme.BG_SHELL);
                 g2.fillRect(0, 0, pw, ph);
             } else {
-                g2.setColor(Theme.BG_INPUT);
-                g2.fillRoundRect(0, 0, pw - 1, ph - 1, 20, 20);
-                g2.setColor(Theme.BORDER);
-                g2.setStroke(new BasicStroke(1f));
-                g2.drawRoundRect(0, 0, pw - 1, ph - 1, 20, 20);
+                g2.setColor(Theme.BG_CARD);
+                g2.fillRoundRect(0, 0, pw, ph, 46, 46);
             }
 
             BufferedImage img = latestFrame;
@@ -1134,7 +1151,7 @@ public class ScreenMirrorView extends JPanel {
 
                 // Surukleme izi
                 if (dragging && dragNormPoints.size() >= 2) {
-                    g2.setColor(new Color(59, 130, 246, 175));
+                    g2.setColor(new Color(255, 171, 119, 175));
                     g2.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                     for (int i = 1; i < dragNormPoints.size(); i++) {
                         int x1 = drawX + (int) Math.round(dragNormPoints.get(i - 1)[0] * drawW);
@@ -1154,7 +1171,7 @@ public class ScreenMirrorView extends JPanel {
                         int ry = drawY + (int) Math.round(rippleNy * drawH);
                         int rad = Math.round(10 + 18 * t);
                         int alpha = Math.max(0, Math.min(255, Math.round((1f - t) * 200)));
-                        g2.setColor(new Color(59, 130, 246, alpha));
+                        g2.setColor(new Color(255, 171, 119, alpha));
                         g2.setStroke(new BasicStroke(2f));
                         g2.drawOval(rx - rad, ry - rad, rad * 2, rad * 2);
                     }
@@ -1173,25 +1190,17 @@ public class ScreenMirrorView extends JPanel {
         }
 
         private void paintEmptyOverlay(Graphics2D g2, int pw, int ph) {
-            int bezelH = Math.min(300, Math.max(96, ph - 36));
-            int bezelW = Math.min(Math.max(110, pw - 40), Math.min(186, Math.round(bezelH * 0.58f)));
-            int bx = (pw - bezelW) / 2;
-            int by = Math.max(12, (ph - bezelH) / 2);
-
-            g2.setColor(Theme.BG_SHELL);
-            g2.fillRoundRect(bx, by, bezelW, bezelH, 22, 22);
-            g2.setColor(Theme.BORDER);
-            g2.setStroke(new BasicStroke(1.5f));
-            g2.drawRoundRect(bx, by, bezelW, bezelH, 22, 22);
-
+            int h = Math.max(0, Math.min(ph / 3, 200));
+            int baseline = (ph + h) / 2;
+            Karo.paintArt(g2, "screen", 10, baseline - h - 36, pw - 20, h);
             String titleText;
             String subText;
             if (!connected) {
                 titleText = "Telefon bağlı değil";
-                subText = "Ana Merkez üzerinden Wi-Fi ile bağlandıktan sonra ekran yansıtmayı başlatabilirsiniz.";
+                subText = "Yansıtmak için telefonunu Wi-Fi üzerinden bağla.";
             } else if (connectionMode == ConnectionMode.BLUETOOTH) {
                 titleText = "Wi-Fi Bağlantısı Gerekli";
-                subText = "Bluetooth bant genişliği canlı H.264 akışı için yeterli değildir; lütfen Wi-Fi üzerinden bağlanın.";
+                subText = "Yansıtma için Wi-Fi bağlantısına geç.";
             } else if (Boolean.FALSE.equals(cachedFfmpegAvailable)) {
                 titleText = "ffmpeg Bulunamadı";
                 boolean win = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
@@ -1203,21 +1212,21 @@ public class ScreenMirrorView extends JPanel {
                 subText = "Telefonda açılan 'Ekran kaydı / yayın' penceresinde izin verin.";
             } else {
                 titleText = "Telefon Ekranı Hazır";
-                subText = "Yukarıdan 'Yansıtmayı Başlat'a basın. İsterseniz ayrı pencereye de çıkarabilirsiniz.";
+                subText = "Görüntü kalitesini seç ve yansıtmayı başlat.";
             }
 
-            int maxTextW = Math.max(160, Math.min(440, pw - 48));
-            int midY = by + bezelH / 2;
+            int maxTextW = Math.max(100, Math.min(440, pw - 28));
+            int midY = baseline;
             g2.setFont(Theme.FONT_SECTION);
             g2.setColor(Theme.TEXT_PRIMARY);
-            drawCenteredWrappedText(g2, titleText, pw / 2, Math.max(28, midY - 12), maxTextW);
+            int nextLine = drawCenteredWrappedText(g2, titleText, pw / 2, Math.max(28, midY - 12), maxTextW);
 
             g2.setFont(Theme.FONT_SMALL);
             g2.setColor(Theme.TEXT_SECONDARY);
-            drawCenteredWrappedText(g2, subText, pw / 2, Math.max(52, midY + 14), maxTextW);
+            drawCenteredWrappedText(g2, subText, pw / 2, nextLine + Theme.scaled(5), maxTextW);
         }
 
-        private void drawCenteredWrappedText(Graphics2D g2, String text, int centerX, int startY, int maxWidth) {
+        private int drawCenteredWrappedText(Graphics2D g2, String text, int centerX, int startY, int maxWidth) {
             String[] words = text.split("\\s+");
             StringBuilder line = new StringBuilder();
             int y = startY;
@@ -1237,6 +1246,7 @@ public class ScreenMirrorView extends JPanel {
                 String s = line.toString();
                 g2.drawString(s, centerX - g2.getFontMetrics().stringWidth(s) / 2, y);
             }
+            return y + lineHeight;
         }
 
         private double clampNorm(double v) {
@@ -1269,8 +1279,8 @@ public class ScreenMirrorView extends JPanel {
         PopoutIconButton(IconKind kind, String tooltip) {
             this.kind = kind;
             setToolTipText(tooltip);
-            setPreferredSize(new Dimension(28, 26));
-            setMinimumSize(new Dimension(28, 26));
+            setPreferredSize(new Dimension(32, 30));
+            setMinimumSize(new Dimension(32, 30));
             setFocusPainted(false);
             setBorderPainted(false);
             setContentAreaFilled(false);

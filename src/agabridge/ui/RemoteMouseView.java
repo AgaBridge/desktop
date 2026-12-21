@@ -3,28 +3,18 @@ package agabridge.ui;
 import agabridge.service.RemoteMouseService;
 import agabridge.service.SyncTransport;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Component;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.awt.event.MouseMotionAdapter;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.function.Consumer;
-import java.util.function.IntConsumer;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 
@@ -57,54 +47,33 @@ public class RemoteMouseView extends JPanel {
 
         setOpaque(false);
         setLayout(new BorderLayout(0, 0));
-        setBorder(new EmptyBorder(18, 24, 18, 18));
-
-        ScrollablePanel contentWrap = new ScrollablePanel(new BorderLayout());
-        contentWrap.setBorder(new EmptyBorder(2, 0, 4, 6));
-        contentWrap.add(buildContent(), BorderLayout.NORTH);
-
-        JScrollPane scroll = new JScrollPane(contentWrap);
-        scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
-        ModernScrollBarUI.styleScrollPane(scroll, false);
-
-        add(scroll, BorderLayout.CENTER);
+        setBorder(new EmptyBorder(4, 22, 20, 22));
+        JPanel access = Karo.stack(Karo.hero("Uzak fare", "Fare ve klavye", "mouse"), buildControlCard());
+        JPanel controls = Karo.stack(buildTuningCard(), buildActivityCard());
+        add(Karo.columns(access, controls, .41, 810));
         refreshStateLabels();
-    }
-
-    private JPanel buildContent() {
-        JPanel stack = new JPanel();
-        stack.setOpaque(false);
-        stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
-
-        stack.add(buildControlCard());
-        stack.add(Box.createVerticalStrut(14));
-        stack.add(buildTuningCard());
-        stack.add(Box.createVerticalStrut(14));
-        stack.add(buildActivityCard());
-        return stack;
     }
 
     private JPanel buildControlCard() {
         RoundedPanel card = new RoundedPanel(20, Theme.BG_CARD, Theme.BORDER);
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setBorder(new EmptyBorder(16, 18, 16, 18));
+        card.setBorder(new EmptyBorder(20, 20, 20, 20));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JPanel headerRow = new JPanel(new BorderLayout(12, 0));
+        JPanel headerRow = Karo.compactRow(new BorderLayout(12, 0));
         headerRow.setOpaque(false);
         headerRow.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JPanel titleGroup = new JPanel(new WrapLayout(FlowLayout.LEFT, 10, 2));
+        JPanel titleGroup = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
         titleGroup.setOpaque(false);
         titleGroup.setMinimumSize(new Dimension(0, 0));
 
-        JLabel title = new JLabel("Telefondan Fare Kontrolü");
+        JLabel title = new JLabel("Erişim");
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
 
         stateBadge = new RoundedPanel(12, Theme.WARNING_BG, Theme.WARNING, new FlowLayout(FlowLayout.CENTER, 8, 3));
-        stateBadgeLabel = new JLabel("Pasif");
+        stateBadgeLabel = new JLabel("Kapalı");
         stateBadgeLabel.setFont(Theme.FONT_SMALL);
         stateBadgeLabel.setForeground(Theme.WARNING);
         stateBadge.add(stateBadgeLabel);
@@ -118,12 +87,12 @@ public class RemoteMouseView extends JPanel {
         headerRow.add(centerVertically(controlToggle), BorderLayout.EAST);
 
         WrapLabel desc = new WrapLabel(
-                "Güvenlik için varsayılan kapalıdır. Anahtarı açtığınızda bağlı telefondaki Uzak Fare sekmesinden imleci ve klavyeyi yönetebilirsiniz.",
+                "Açtığında bağlı telefon bu bilgisayarın imlecini ve klavyesini yönetebilir.",
                 Theme.FONT_BODY,
                 Theme.TEXT_SECONDARY
         );
 
-        backendLabel = new JLabel("Girdi Sürücüsü: " + mouseService.getActiveBackend().getLabel());
+        backendLabel = new JLabel("Sürücü  ·  " + mouseService.getActiveBackend().getLabel());
         backendLabel.setFont(Theme.FONT_SMALL);
         backendLabel.setForeground(Theme.TEXT_MUTED);
         backendLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -132,18 +101,37 @@ public class RemoteMouseView extends JPanel {
         card.add(headerRow);
         card.add(Box.createVerticalStrut(10));
         card.add(desc);
-        card.add(Box.createVerticalStrut(8));
+        card.add(Box.createVerticalStrut(16));
         card.add(backendLabel);
+        card.add(Box.createVerticalStrut(16));
+        JPanel pad = new RoundedPanel(18, Theme.BG_INPUT, null, new BorderLayout()) {
+            @Override protected void paintComponent(java.awt.Graphics g) {
+                super.paintComponent(g);
+                g.setColor(Theme.BORDER);
+                for (int x = 16; x < getWidth() - 10; x += 15)
+                    for (int y = 16; y < getHeight() - 10; y += 15) g.fillOval(x, y, 2, 2);
+                int x = getWidth() / 2, y = getHeight() / 2;
+                g.setColor(Theme.ACCENT);
+                g.fillPolygon(new int[]{x-10,x-8,x+1,x+9,x+15,x+7,x+18},
+                        new int[]{y-18,y+13,y+6,y+20,y+16,y+3,y+1},7);
+            }
+        };
+        pad.setPreferredSize(new Dimension(0, Theme.scaled(130)));
+        pad.setAlignmentX(LEFT_ALIGNMENT);
+        card.add(pad);
+        card.add(Box.createVerticalStrut(14));
+        lastActivityLabel = Karo.label("Henüz hareket yok", Theme.FONT_SMALL, Theme.TEXT_MUTED);
+        card.add(lastActivityLabel);
         return card;
     }
 
     private JPanel buildTuningCard() {
         RoundedPanel card = new RoundedPanel(20, Theme.BG_CARD, Theme.BORDER);
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setBorder(new EmptyBorder(16, 18, 16, 18));
+        card.setBorder(new EmptyBorder(20, 20, 20, 20));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel title = new JLabel("Hareket ve Kaydırma");
+        JLabel title = new JLabel("Hareket ve kaydırma");
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -154,7 +142,7 @@ public class RemoteMouseView extends JPanel {
         sensitivityValueLabel.setForeground(Theme.TEXT_PRIMARY);
         sensitivityValueLabel.setPreferredSize(new Dimension(52, 22));
 
-        DarkSlider sensSlider = new DarkSlider(5, 30, initialSens, val -> {
+        KaroSlider sensSlider = new KaroSlider(5, 30, initialSens, val -> {
             double sens = val / 10.0;
             mouseService.setSensitivity(sens);
             sensitivityValueLabel.setText(formatSensitivity(val));
@@ -166,7 +154,7 @@ public class RemoteMouseView extends JPanel {
         scrollValueLabel.setForeground(Theme.TEXT_PRIMARY);
         scrollValueLabel.setPreferredSize(new Dimension(52, 22));
 
-        DarkSlider scrollSlider = new DarkSlider(1, 5, initialScroll, val -> {
+        KaroSlider scrollSlider = new KaroSlider(1, 5, initialScroll, val -> {
             mouseService.setScrollSpeed(val);
             scrollValueLabel.setText(val + "x");
         });
@@ -180,57 +168,33 @@ public class RemoteMouseView extends JPanel {
         card.add(Box.createVerticalStrut(12));
         card.add(sliderRow("Kaydırma Hızı", scrollSlider, scrollValueLabel));
         card.add(Box.createVerticalStrut(12));
-        card.add(toggleRow("Doğal Kaydırma (parmak yönüyle kaydır)", naturalScrollToggle));
+        card.add(toggleRow("Doğal kaydırma", naturalScrollToggle));
         card.add(Box.createVerticalStrut(12));
-        card.add(toggleRow("Türkçe Q Klavye Düzeni (uzaktan yazma)", turkishLayoutToggle));
+        card.add(toggleRow("Türkçe Q klavye", turkishLayoutToggle));
         return card;
     }
 
     private JPanel buildActivityCard() {
         RoundedPanel card = new RoundedPanel(20, Theme.BG_CARD, Theme.BORDER);
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setBorder(new EmptyBorder(16, 18, 16, 18));
+        card.setBorder(new EmptyBorder(20, 20, 20, 20));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel title = new JLabel("Telefon Touchpad Hareketleri");
-        title.setFont(Theme.FONT_SECTION);
-        title.setForeground(Theme.TEXT_PRIMARY);
-        title.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        JPanel gestureChips = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 6));
-        gestureChips.setOpaque(false);
-        gestureChips.setAlignmentX(Component.LEFT_ALIGNMENT);
-        gestureChips.add(buildGestureChip("Tek parmak", "İmleç"));
-        gestureChips.add(buildGestureChip("Dokun", "Sol tık"));
-        gestureChips.add(buildGestureChip("Basılı tut", "Sağ tık"));
-        gestureChips.add(buildGestureChip("İki parmak", "Kaydır"));
-        gestureChips.add(buildGestureChip("Alt şerit", "Sol / Sağ tuş"));
-
-        lastActivityLabel = new JLabel("Son etkinlik: Henüz fare hareketi alınmadı.");
-        lastActivityLabel.setFont(Theme.FONT_SMALL);
-        lastActivityLabel.setForeground(Theme.TEXT_MUTED);
-        lastActivityLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        lastActivityLabel.setMinimumSize(new Dimension(0, 0));
-
-        card.add(title);
-        card.add(Box.createVerticalStrut(8));
-        card.add(gestureChips);
-        card.add(Box.createVerticalStrut(10));
-        card.add(lastActivityLabel);
+        card.add(Karo.label("Dokunma hareketleri", Theme.FONT_SECTION, Theme.TEXT_PRIMARY));
+        JPanel gestures = Karo.panel(new java.awt.GridLayout(0, 1, 0, 6));
+        gestures.setAlignmentX(LEFT_ALIGNMENT);
+        String[][] shortcuts = {{"Tek parmak", "İmleci taşı"}, {"Dokun", "Sol tık"},
+                {"Basılı tut", "Sağ tık"}, {"İki parmak", "Kaydır"}, {"Alt şerit", "Sol ve sağ tuş"}};
+        for (String[] entry : shortcuts) {
+            JPanel row = new RoundedPanel(12, Theme.BG_INPUT, null, new BorderLayout());
+            row.setBorder(new EmptyBorder(8, 14, 8, 14));
+            row.add(Karo.label(entry[0], Theme.FONT_BODY, Theme.TEXT_PRIMARY));
+            row.add(Karo.label(entry[1], Theme.FONT_BODY_BOLD, Theme.ACCENT), BorderLayout.EAST);
+            gestures.add(row);
+        }
+        card.add(Box.createVerticalStrut(15));
+        card.add(gestures);
         return card;
-    }
-
-    private JPanel buildGestureChip(String gesture, String action) {
-        RoundedPanel chip = new RoundedPanel(10, Theme.BG_INPUT, Theme.BORDER_SUBTLE, new FlowLayout(FlowLayout.LEFT, 6, 4));
-        JLabel gLbl = new JLabel(gesture + ":");
-        gLbl.setFont(Theme.FONT_SMALL_BOLD);
-        gLbl.setForeground(Theme.TEXT_PRIMARY);
-        JLabel aLbl = new JLabel(action);
-        aLbl.setFont(Theme.FONT_SMALL);
-        aLbl.setForeground(Theme.TEXT_SECONDARY);
-        chip.add(gLbl);
-        chip.add(aLbl);
-        return chip;
     }
 
     private static JPanel centerVertically(Component comp) {
@@ -242,7 +206,7 @@ public class RemoteMouseView extends JPanel {
 
     private void handleToggleChanged(boolean enabled) {
         mouseService.setEnabled(enabled, msg -> SwingUtilities.invokeLater(() -> {
-            backendLabel.setText("Girdi Sürücüsü: " + mouseService.getActiveBackend().getLabel());
+            backendLabel.setText("Sürücü  ·  " + mouseService.getActiveBackend().getLabel());
             if (feedbackConsumer != null) {
                 feedbackConsumer.accept(msg);
             }
@@ -270,7 +234,7 @@ public class RemoteMouseView extends JPanel {
         }
         String now = LocalTime.now().format(TIME_FMT);
         lastActivityLabel.setText("Son etkinlik (" + now + "): " + text);
-        backendLabel.setText("Girdi Sürücüsü: " + mouseService.getActiveBackend().getLabel());
+        backendLabel.setText("Sürücü  ·  " + mouseService.getActiveBackend().getLabel());
     }
 
     private void refreshStateLabels() {
@@ -279,34 +243,31 @@ public class RemoteMouseView extends JPanel {
             stateBadge.setBackground(Theme.SUCCESS_BG);
             stateBadge.setBorderColor(Theme.SUCCESS);
             stateBadgeLabel.setForeground(Theme.SUCCESS);
-            stateBadgeLabel.setText("Aktif");
+            stateBadgeLabel.setText("Açık");
         } else {
             stateBadge.setBackground(Theme.WARNING_BG);
             stateBadge.setBorderColor(Theme.WARNING);
             stateBadgeLabel.setForeground(Theme.WARNING);
-            stateBadgeLabel.setText("Pasif");
+            stateBadgeLabel.setText("Kapalı");
         }
-        backendLabel.setText("Girdi Sürücüsü: " + mouseService.getActiveBackend().getLabel());
+        backendLabel.setText("Sürücü  ·  " + mouseService.getActiveBackend().getLabel());
     }
 
     private static String formatSensitivity(int tenths) {
         return String.format(Locale.US, "%.1fx", tenths / 10.0);
     }
 
-    private JPanel sliderRow(String labelText, DarkSlider slider, JLabel valueLabel) {
+    private JPanel sliderRow(String labelText, KaroSlider slider, JLabel valueLabel) {
         JPanel row = new JPanel(new BorderLayout(12, 0));
         row.setOpaque(false);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         WrapLabel label = new WrapLabel(labelText, Theme.FONT_BODY, Theme.TEXT_SECONDARY);
 
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        right.setOpaque(false);
-        right.add(slider);
-        right.add(valueLabel);
-
         row.add(label, BorderLayout.CENTER);
-        row.add(centerVertically(right), BorderLayout.EAST);
+        valueLabel.setForeground(Theme.ACCENT);
+        row.add(valueLabel, BorderLayout.EAST);
+        row.add(slider, BorderLayout.SOUTH);
         return row;
     }
 
@@ -320,74 +281,5 @@ public class RemoteMouseView extends JPanel {
         row.add(label, BorderLayout.CENTER);
         row.add(centerVertically(toggle), BorderLayout.EAST);
         return row;
-    }
-
-    private static final class DarkSlider extends JComponent {
-        private final int min;
-        private final int max;
-        private int value;
-        private final IntConsumer onChange;
-
-        DarkSlider(int min, int max, int initial, IntConsumer onChange) {
-            this.min = min;
-            this.max = max;
-            this.value = Math.max(min, Math.min(max, initial));
-            this.onChange = onChange;
-
-            setPreferredSize(new Dimension(175, 24));
-            setMinimumSize(new Dimension(110, 24));
-            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-
-            addMouseListener(new MouseAdapter() {
-                @Override
-                public void mousePressed(MouseEvent e) {
-                    updateFromX(e.getX());
-                }
-            });
-            addMouseMotionListener(new MouseMotionAdapter() {
-                @Override
-                public void mouseDragged(MouseEvent e) {
-                    updateFromX(e.getX());
-                }
-            });
-        }
-
-        private void updateFromX(int x) {
-            int pad = 9;
-            int trackW = Math.max(1, getWidth() - pad * 2);
-            double ratio = Math.max(0.0, Math.min(1.0, (x - pad) / (double) trackW));
-            int next = min + (int) Math.round(ratio * (max - min));
-            if (next != value) {
-                value = next;
-                repaint();
-                if (onChange != null) {
-                    onChange.accept(value);
-                }
-            }
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-
-            int pad = 9;
-            int w = getWidth();
-            int cy = getHeight() / 2;
-            int trackW = Math.max(1, w - pad * 2);
-            double ratio = (value - min) / (double) (max - min);
-            int thumbX = pad + (int) Math.round(ratio * trackW);
-
-            g2.setColor(Theme.BG_CARD_ALT);
-            g2.fillRoundRect(pad, cy - 3, trackW, 6, 6, 6);
-
-            g2.setColor(Theme.ACCENT);
-            g2.fillRoundRect(pad, cy - 3, Math.max(6, thumbX - pad), 6, 6, 6);
-
-            g2.setColor(Theme.TEXT_PRIMARY);
-            g2.fillOval(thumbX - 7, cy - 7, 14, 14);
-
-            g2.dispose();
-        }
     }
 }

@@ -109,23 +109,30 @@ public final class TrayBridge {
                 tray = QSystemTrayIcon(QIcon(icon_path), app)
                 tray.setToolTip(initial_tooltip)
 
+                app.setStyleSheet(
+                    "QMenu { background: #242220; color: #fff9f3; padding: 7px; border: 1px solid #48413a; }"
+                    "QMenu::item { padding: 7px 24px 7px 14px; border-radius: 9px; }"
+                    "QMenu::item:selected { background: #ffab77; color: #291a11; }"
+                    "QMenu::item:disabled { color: #b1a79f; }"
+                    "QMenu::separator { height: 1px; background: #48413a; margin: 5px; }"
+                )
                 menu = QMenu()
                 keep_refs = []
                 clipboard_refs = []
 
-                home_action = QAction("Ana Merkez", menu)
+                home_action = QAction("Ana sayfa", menu)
                 home_action.triggered.connect(lambda _checked=False: print("OPEN:HOME", flush=True))
                 menu.addAction(home_action)
                 keep_refs.append(home_action)
 
-                clipboard_menu = menu.addMenu("Panolar")
+                clipboard_menu = menu.addMenu("Pano")
                 keep_refs.append(clipboard_menu)
 
                 def rebuild_clipboard_menu(items):
                     clipboard_menu.clear()
                     clipboard_refs.clear()
 
-                    open_clip_action = QAction("Panolar Sayfasını Aç", clipboard_menu)
+                    open_clip_action = QAction("Panoyu aç", clipboard_menu)
                     open_clip_action.triggered.connect(lambda _checked=False: print("OPEN:CLIPBOARD", flush=True))
                     clipboard_menu.addAction(open_clip_action)
                     clipboard_refs.append(open_clip_action)
@@ -151,11 +158,11 @@ public final class TrayBridge {
                 rebuild_clipboard_menu([])
 
                 other_pages = [
-                    ("Dosya Aktarımı", "FILES"),
+                    ("Dosyalar", "FILES"),
                     ("Bildirimler", "NOTIFICATIONS"),
-                    ("Ekran Yansıtma", "SCREEN"),
-                    ("Uzak Fare", "MOUSE"),
-                    ("Oyun Kolu", "GAMEPAD"),
+                    ("Ekran yansıtma", "SCREEN"),
+                    ("Uzak fare", "MOUSE"),
+                    ("Oyun kolu", "GAMEPAD"),
                     ("Ayarlar", "SETTINGS"),
                 ]
 
@@ -280,6 +287,31 @@ public final class TrayBridge {
         return active;
     }
 
+    synchronized void refreshAccentIcon() {
+        if (disposed) return;
+        if (nativeWriter != null) {
+            try {
+                nativeWriter.println("ICON:" + writeCurrentNativeIcon());
+                nativeWriter.flush();
+            } catch (IOException ex) {
+                System.err.println("AgaBridge tepsi simgesi güncellenemedi: " + ex.getMessage());
+            }
+        }
+        if (awtTrayIcon != null) {
+            Dimension size = awtTrayIcon.getSize();
+            awtTrayIcon.setImage(AppLogo.createTrayIconImage(
+                    Math.max(32, size.width * 2), Math.max(32, size.height * 2)));
+        }
+    }
+
+    private static Path writeCurrentNativeIcon() throws IOException {
+        Path path = Path.of(System.getProperty("user.home"), ".agabridge",
+                "tray-icon-" + Theme.accent.name().toLowerCase(Locale.ROOT) + ".png");
+        // Distinct paths prevent Qt from reusing the previous palette's cached pixmap.
+        AppLogo.writeThemedTrayIconPng(path);
+        return path;
+    }
+
     public synchronized void setToolTip(String text) {
         if (disposed || text == null) {
             return;
@@ -390,8 +422,7 @@ public final class TrayBridge {
         }
         try {
             Path configDir = Path.of(System.getProperty("user.home"), ".agabridge");
-            Path iconPath = configDir.resolve("tray-icon.png");
-            AppLogo.writeTrayIconPng(iconPath);
+            Path iconPath = writeCurrentNativeIcon();
 
             Path helperPath = resolveHelperScript(configDir);
             ProcessBuilder pb = new ProcessBuilder(
@@ -507,17 +538,17 @@ public final class TrayBridge {
             PopupMenu awtMenu = null;
             if (!useDarkSwingMenu) {
                 awtMenu = new PopupMenu();
-                awtMenu.add(createAwtItem("Ana Merkez", "HOME"));
+                awtMenu.add(createAwtItem("Ana sayfa", "HOME"));
 
-                awtClipboardMenu = new Menu("Panolar");
+                awtClipboardMenu = new Menu("Pano");
                 rebuildAwtClipboardMenu(null, 0);
                 awtMenu.add(awtClipboardMenu);
 
-                awtMenu.add(createAwtItem("Dosya Aktarımı", "FILES"));
+                awtMenu.add(createAwtItem("Dosyalar", "FILES"));
                 awtMenu.add(createAwtItem("Bildirimler", "NOTIFICATIONS"));
-                awtMenu.add(createAwtItem("Ekran Yansıtma", "SCREEN"));
-                awtMenu.add(createAwtItem("Uzak Fare", "MOUSE"));
-                awtMenu.add(createAwtItem("Oyun Kolu", "GAMEPAD"));
+                awtMenu.add(createAwtItem("Ekran yansıtma", "SCREEN"));
+                awtMenu.add(createAwtItem("Uzak fare", "MOUSE"));
+                awtMenu.add(createAwtItem("Oyun kolu", "GAMEPAD"));
                 awtMenu.add(createAwtItem("Ayarlar", "SETTINGS"));
                 awtMenu.addSeparator();
 
@@ -693,18 +724,18 @@ public final class TrayBridge {
             card.add(header);
             card.add(divider());
 
-            card.add(menuRow("Ana Merkez", null, false, () -> onOpenPage.accept("HOME")));
-            card.add(menuRow("Panolar", null, false, () -> onOpenPage.accept("CLIPBOARD")));
-            card.add(menuRow("Dosya Aktarımı", null, false, () -> onOpenPage.accept("FILES")));
+            card.add(menuRow("Ana sayfa", null, false, () -> onOpenPage.accept("HOME")));
+            card.add(menuRow("Pano", null, false, () -> onOpenPage.accept("CLIPBOARD")));
+            card.add(menuRow("Dosyalar", null, false, () -> onOpenPage.accept("FILES")));
             card.add(menuRow("Bildirimler", null, false, () -> onOpenPage.accept("NOTIFICATIONS")));
-            card.add(menuRow("Ekran Yansıtma", null, false, () -> onOpenPage.accept("SCREEN")));
-            card.add(menuRow("Uzak Fare", null, false, () -> onOpenPage.accept("MOUSE")));
-            card.add(menuRow("Oyun Kolu", null, false, () -> onOpenPage.accept("GAMEPAD")));
+            card.add(menuRow("Ekran yansıtma", null, false, () -> onOpenPage.accept("SCREEN")));
+            card.add(menuRow("Uzak fare", null, false, () -> onOpenPage.accept("MOUSE")));
+            card.add(menuRow("Oyun kolu", null, false, () -> onOpenPage.accept("GAMEPAD")));
             card.add(menuRow("Ayarlar", null, false, () -> onOpenPage.accept("SETTINGS")));
 
             if (history != null && !history.isEmpty()) {
                 card.add(divider());
-                JLabel clipHead = new JLabel("Son Panolar (kopyalamak için tıkla)");
+                JLabel clipHead = new JLabel("Son kopyalananlar");
                 clipHead.setFont(Theme.uiFont(java.awt.Font.PLAIN, 10));
                 clipHead.setForeground(Theme.TEXT_MUTED);
                 clipHead.setBorder(new EmptyBorder(3, 10, 3, 10));
@@ -843,7 +874,7 @@ public final class TrayBridge {
 
     private void rebuildAwtClipboardMenu(List<ClipboardItem> items, int count) {
         awtClipboardMenu.removeAll();
-        awtClipboardMenu.add(createAwtItem("Panolar Sayfasını Aç", "CLIPBOARD"));
+        awtClipboardMenu.add(createAwtItem("Panoyu aç", "CLIPBOARD"));
         awtClipboardMenu.addSeparator();
         if (items == null || count == 0) {
             MenuItem empty = new MenuItem("Pano geçmişi boş");

@@ -21,6 +21,8 @@ import agabridge.service.InstanceCoordinator;
 import agabridge.service.LanSyncTransport;
 import agabridge.service.SettingsStore;
 import agabridge.service.SyncTransport;
+import agabridge.service.TransferHistoryStore;
+import agabridge.service.TransferHistoryStore.Direction;
 import agabridge.ui.MainFrame;
 import agabridge.ui.Theme;
 
@@ -102,6 +104,7 @@ public class Main {
                 () -> transport.getState().connected(),
                 transport::sendMediaState
         );
+        TransferHistoryStore transferHistory = new TransferHistoryStore();
         IncomingFileReceiver incomingFileReceiver = new IncomingFileReceiver(new IncomingFileReceiver.Listener() {
             @Override
             public void onTransferStarted(String fileName, long expectedBytes) {
@@ -110,6 +113,12 @@ public class Main {
 
             @Override
             public void onTransferCompleted(String fileName, long finalBytes, java.nio.file.Path savedPath, boolean success) {
+                try {
+                    transferHistory.append(new TransferHistoryStore.Entry(fileName, finalBytes, Direction.INCOMING,
+                            success ? "Tamamlandı" : "Başarısız", System.currentTimeMillis(), success ? savedPath : null));
+                } catch (java.io.IOException ex) {
+                    System.err.println("[AgaBridge Service] Aktarım geçmişi kaydedilemedi: " + ex.getMessage());
+                }
                 System.out.println(success
                         ? "[AgaBridge Service] Dosya kaydedildi: " + savedPath
                         : "[AgaBridge Service] Dosya kaydedilemedi: " + fileName);
@@ -150,7 +159,7 @@ public class Main {
                 } else if (message.type() == SyncMessage.Type.FILE_CHUNK) {
                     incomingFileReceiver.handleChunk(message.payload());
                 } else if (message.type() == SyncMessage.Type.FILE_END) {
-                    incomingFileReceiver.handleEnd(message.payload());
+                    incomingFileReceiver.handleEnd(message.payload(), transport.fileReceiptSender());
                 } else if (message.type() == SyncMessage.Type.NOTIFICATION) {
                     if (settings.notifyOnReceive()) {
                         DesktopNotificationService.showFromSyncMessage(message, null);

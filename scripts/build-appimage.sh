@@ -30,7 +30,7 @@ import agabridge.ui.AppLogo;
 import java.nio.file.Path;
 public class IconExport {
     public static void main(String[] args) throws Exception {
-        AppLogo.writeTrayIconPng(Path.of(args[0]));
+        AppLogo.writeBrandIconPng(Path.of(args[0]));
     }
 }
 JAVA
@@ -59,9 +59,9 @@ fi
 jpackage \
     --type app-image \
     --name AgaBridge \
-    --app-version 0.1.0 \
+    --app-version 0.1.1 \
     --input "$INPUT_DIR" \
-    --main-jar AgaBridge-0.1.0.jar \
+    --main-jar AgaBridge-0.1.1.jar \
     --main-class agabridge.Main \
     --icon "$ICON_PNG" \
     --dest "$APP_OUT" \

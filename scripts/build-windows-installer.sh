@@ -45,7 +45,7 @@ public class IconToIco {
     public static void main(String[] args) throws Exception {
         Path pngPath = Path.of(args[0]);
         Path icoPath = Path.of(args[1]);
-        AppLogo.writeTrayIconPng(pngPath);
+        AppLogo.writeBrandIconPng(pngPath);
         byte[] png = Files.readAllBytes(pngPath);
 
         ByteBuffer header = ByteBuffer.allocate(22).order(ByteOrder.LITTLE_ENDIAN);
@@ -154,7 +154,7 @@ cmd = """" & javawPath & """ -Dfile.encoding=UTF-8 --enable-native-access=ALL-UN
 shell.Run cmd, 0, False
 VBS
 
-OUT_EXE="$PROJECT_DIR/build/distributions/AgaBridge-Lite-Setup-0.1.0.exe"
+OUT_EXE="$PROJECT_DIR/build/distributions/AgaBridge-Lite-Setup-0.1.1.exe"
 NSIS_ENV=(env LC_ALL=C)
 NSIS_TMP=""
 cleanup_nsis() {

@@ -94,8 +94,7 @@ public final class UiZoom {
                         Math.max(2, Math.round(baseInsets.bottom * newScale)),
                         Math.max(4, Math.round(baseInsets.right * newScale))
                 ));
-            } else if (jc instanceof RailIconButton rib) {
-                rib.setUiScale(newScale);
+
             }
         }
         if (comp instanceof Container container) {

@@ -164,7 +164,7 @@ public final class DesktopNotificationService {
     private static Path ensureIconPath() {
         try {
             Path configDir = Path.of(System.getProperty("user.home"), ".agabridge");
-            Path iconPath = configDir.resolve("tray-icon.png");
+            Path iconPath = configDir.resolve("notification-karo.png");
             if (!Files.isRegularFile(iconPath)) {
                 AppLogo.writeTrayIconPng(iconPath);
             }

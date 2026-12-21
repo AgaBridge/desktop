@@ -11,45 +11,91 @@ import javax.swing.BorderFactory;
 import javax.swing.UIManager;
 
 /**
- * Modern koyu antrasit/obsidyen tema paleti ve olceklenebilir tipografi sabitleri.
+ * Karo paleti ve ölçeklenebilir tipografi.
  */
 public final class Theme {
-    public static final Color BG_SHELL = new Color(13, 13, 15);
-    public static final Color BG_WORKSPACE = new Color(22, 22, 25);
-    public static final Color BG_CARD = new Color(30, 30, 34);
-    public static final Color BG_CARD_ALT = new Color(39, 39, 44);
-    public static final Color BG_INPUT = new Color(17, 17, 20);
+    public static final Color BG_SHELL = new Color(0x151412);
+    public static final Color BG_WORKSPACE = new Color(0x151412);
+    public static final Color BG_CARD = new Color(0x242220);
+    public static final Color BG_CARD_ALT = new Color(0x35312d);
+    public static final Color BG_INPUT = new Color(0x191816);
 
-    public static final Color BORDER = new Color(48, 48, 54);
-    public static final Color BORDER_SUBTLE = new Color(36, 36, 41);
-    public static final Color BORDER_FOCUS = new Color(96, 165, 250);
+    public static final Color BORDER = new Color(0x48413a);
+    public static final Color BORDER_SUBTLE = new Color(0x342f2b);
+    enum Accent {
+        PEACH("Turuncu", 0xffab77, 0xffc69f), VIOLET("Mor", 0xb59aff, 0xdbc6ff),
+        MINT("Mint", 0x77debd, 0xbeefda), BLUE("Mavi", 0x80baff, 0xb5ddff);
 
-    public static final Color TEXT_PRIMARY = new Color(244, 244, 245);
-    public static final Color TEXT_SECONDARY = new Color(161, 161, 170);
-    public static final Color TEXT_MUTED = new Color(113, 113, 122);
+        final String title;
+        final Color color, highlight;
+        Accent(String title, int color, int highlight) {
+            this.title = title;
+            this.color = new Color(color);
+            this.highlight = new Color(highlight);
+        }
+    }
 
-    public static final Color PILL_ACTIVE_BG = new Color(244, 244, 245);
-    public static final Color PILL_ACTIVE_FG = new Color(17, 17, 20);
-    public static final Color RAIL_HOVER_BG = new Color(32, 32, 36);
+    private static final java.nio.file.Path COLOR_FILE = java.nio.file.Path.of(
+            System.getProperty("user.home"), ".agabridge", "accent");
+    private static Accent loadAccent() {
+        try {
+            return Accent.valueOf(java.nio.file.Files.readString(COLOR_FILE).trim());
+        } catch (java.io.IOException | IllegalArgumentException e) {
+            return Accent.PEACH;
+        }
+    }
+    static Accent accent = loadAccent();
+    public static Color ACCENT = accent.color;
+    public static Color ACCENT_HOVER = accent.highlight;
+    public static Color BORDER_FOCUS = ACCENT;
 
-    public static final Color ACCENT = new Color(59, 130, 246);
-    public static final Color ACCENT_HOVER = new Color(37, 99, 235);
-    public static final Color SUCCESS = new Color(34, 197, 94);
+    static void changeAccent(java.awt.Component root, Accent next) throws java.io.IOException {
+        java.nio.file.Files.createDirectories(COLOR_FILE.getParent());
+        java.nio.file.Files.writeString(COLOR_FILE, next.name());
+        Accent old = accent;
+        accent = next;
+        ACCENT = PILL_ACTIVE_BG = BORDER_FOCUS = next.color;
+        ACCENT_HOVER = next.highlight;
+        applyGlobalUIDefaults();
+        recolor(root, old);
+        root.repaint();
+    }
+
+    private static void recolor(java.awt.Component c, Accent old) {
+        if (c.getForeground() == old.color) c.setForeground(ACCENT);
+        if (c.getBackground() == old.color) c.setBackground(ACCENT);
+        if (c instanceof StyledButton button) button.recolor(old);
+        if (c instanceof javax.swing.text.JTextComponent text) text.setSelectionColor(ACCENT);
+        if (c instanceof java.awt.Container parent) {
+            for (var child : parent.getComponents()) recolor(child, old);
+        }
+    }
+
+    public static final Color TEXT_PRIMARY = new Color(0xfff9f3);
+    public static final Color TEXT_SECONDARY = new Color(0xd0c5bb);
+    public static final Color TEXT_MUTED = new Color(0xb1a79f);
+
+    public static Color PILL_ACTIVE_BG = ACCENT;
+    public static final Color PILL_ACTIVE_FG = new Color(0x291a11);
+    public static final Color CONTROL_HOVER = new Color(0x38322c);
+
+
+    public static final Color SUCCESS = new Color(0x79dbab);
     public static final Color SUCCESS_BG = new Color(34, 197, 94, 30);
-    public static final Color WARNING = new Color(245, 158, 11);
+    public static final Color WARNING = new Color(0xffb47c);
     public static final Color WARNING_BG = new Color(245, 158, 11, 30);
-    public static final Color DANGER = new Color(239, 68, 68);
+    public static final Color DANGER = new Color(0xff9087);
     public static final Color DANGER_BG = new Color(239, 68, 68, 30);
-    public static final Color DANGER_HOVER = new Color(220, 38, 38);
+    public static final Color DANGER_HOVER = new Color(0xb73836);
 
-    public static final Color PHONE_BADGE_BG = new Color(63, 63, 70);
-    public static final Color PHONE_BADGE_FG = new Color(228, 228, 231);
-    public static final Color DESKTOP_BADGE_BG = new Color(59, 130, 246, 38);
-    public static final Color DESKTOP_BADGE_FG = new Color(147, 197, 253);
+    public static final Color PHONE_BADGE_BG = new Color(0x294139);
+    public static final Color PHONE_BADGE_FG = new Color(0xa1e6c9);
+    public static final Color DESKTOP_BADGE_BG = new Color(0x503526);
+    public static final Color DESKTOP_BADGE_FG = new Color(0xffc599);
 
-    public static final Color SCROLL_THUMB = new Color(72, 72, 82);
-    public static final Color SCROLL_THUMB_HOVER = new Color(104, 104, 118);
-    public static final Color SCROLL_THUMB_ACTIVE = new Color(132, 132, 148);
+    public static final Color SCROLL_THUMB = new Color(0x645a52);
+    public static final Color SCROLL_THUMB_HOVER = new Color(0x84756a);
+    public static final Color SCROLL_THUMB_ACTIVE = new Color(0xbd9680);
 
     private static final String UI_FAMILY;
     private static final String UI_SEMIBOLD_FAMILY;
@@ -74,8 +120,8 @@ public final class Theme {
         }
     }
 
-    private static final float BASE_TITLE_SIZE = 17f;
-    private static final float BASE_SECTION_SIZE = 15f;
+    private static final float BASE_TITLE_SIZE = 22f;
+    private static final float BASE_SECTION_SIZE = 17f;
     private static final float BASE_BODY_SIZE = 13f;
     private static final float BASE_SMALL_SIZE = 12f;
     private static final float BASE_MONO_SIZE = 14f;
@@ -147,9 +193,12 @@ public final class Theme {
         UIManager.put("Viewport.background", BG_WORKSPACE);
 
         UIManager.put("TextField.selectionBackground", ACCENT);
-        UIManager.put("TextField.selectionForeground", Color.WHITE);
+        UIManager.put("TextField.selectionForeground", PILL_ACTIVE_FG);
         UIManager.put("TextArea.selectionBackground", ACCENT);
-        UIManager.put("TextArea.selectionForeground", Color.WHITE);
+        UIManager.put("TextArea.selectionForeground", PILL_ACTIVE_FG);
+        UIManager.put("Button.disabledText", TEXT_MUTED);
+        UIManager.put("ProgressBar.selectionForeground", PILL_ACTIVE_FG);
+        UIManager.put("ProgressBar.selectionBackground", TEXT_PRIMARY);
         UIManager.put("Label.font", FONT_BODY);
         UIManager.put("Button.font", FONT_BODY_BOLD);
     }

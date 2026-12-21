@@ -4,6 +4,7 @@ import agabridge.model.AppSettings;
 import agabridge.model.ConnectionMode;
 import agabridge.model.ConnectionState;
 import agabridge.protocol.SyncMessage;
+import agabridge.protocol.FileReceipts;
 import java.io.File;
 import java.io.InputStream;
 import java.net.Socket;
@@ -47,7 +48,11 @@ public interface SyncTransport {
 
     boolean sendClipboard(String text, long timestampEpochMs);
 
-    boolean sendFile(File file, BiConsumer<Long, Long> progressCallback);
+    FileReceipts.Result sendFile(File file, BiConsumer<Long, Long> progressCallback);
+
+    default BiConsumer<String, Boolean> fileReceiptSender() {
+        return (id, saved) -> {};
+    }
 
     boolean sendMouseState(boolean enabled);
 
@@ -96,6 +101,10 @@ public interface SyncTransport {
 
     default boolean sendClipboard(String text) {
         return sendClipboard(text, System.currentTimeMillis());
+    }
+
+    default int getPhoneBatteryPercent() {
+        return -1;
     }
 
     ConnectionState getState();

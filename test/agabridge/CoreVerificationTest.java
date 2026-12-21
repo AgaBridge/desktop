@@ -22,7 +22,9 @@ import agabridge.service.ScreenMirrorService;
 import agabridge.service.SettingsStore;
 import agabridge.service.SyncTransport;
 import agabridge.service.WindowsGamepadDriverInstaller;
+import agabridge.ui.ClipboardView;
 import agabridge.ui.HomeView;
+import agabridge.ui.NotificationsView;
 import agabridge.ui.Theme;
 import agabridge.ui.UiZoom;
 import java.awt.image.BufferedImage;
@@ -30,6 +32,7 @@ import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.File;
+import java.util.List;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
@@ -63,6 +66,7 @@ public class CoreVerificationTest {
         testInstanceCoordinatorAndStaleDisconnectIsolation();
         testScreenMirrorEncryptedBinaryAndLiveFfmpeg();
         testHomeViewAndUiZoomHeadless();
+        testKaroHistoryActions();
         testIncomingFileReceiverAndPermissionsAndSha256();
         System.out.println("ALL CORE TESTS PASSED");
     }
@@ -273,6 +277,19 @@ public class CoreVerificationTest {
                 assert fromDesktop.type() == Type.CLIP_TEXT;
                 assert "Masaüstünden selam".equals(fromDesktop.payload());
 
+                // Phone battery uses the regular connection and does not replace a valid reading with invalid data.
+                assert server1.getPhoneBatteryPercent() == -1 : "Pil verisi gelmeden yüzde gösterilmemeli.";
+                phoneOut.println(crypto.encryptLine(SyncMessage.create(Type.BATTERY_STATE, "AgaPhone", savedToken, "73").toJson()));
+                phoneOut.println(crypto.encryptLine(SyncMessage.create(Type.BATTERY_STATE, "AgaPhone", savedToken, "101").toJson()));
+                phoneOut.println(crypto.encryptLine(SyncMessage.create(Type.PING, "AgaPhone", savedToken, "battery-order").toJson()));
+                SyncMessage batteryOrder = SyncMessage.fromJson(crypto.decryptLine(phoneIn.readLine()));
+                assert batteryOrder.type() == Type.PONG && "battery-order".equals(batteryOrder.payload());
+                assert server1.getPhoneBatteryPercent() == 73 : "Geçerli pil yüzdesi alınmalı ve korunmalı.";
+                phoneOut.println(crypto.encryptLine(SyncMessage.create(Type.BATTERY_STATE, "AgaPhone", savedToken, "0").toJson()));
+                phoneOut.println(crypto.encryptLine(SyncMessage.create(Type.PING, "AgaPhone", savedToken, "battery-zero").toJson()));
+                SyncMessage batteryZero = SyncMessage.fromJson(crypto.decryptLine(phoneIn.readLine()));
+                assert batteryZero.type() == Type.PONG && server1.getPhoneBatteryPercent() == 0 : "Yüzde 0 da geçerli.";
+
                 // 3a-2. Uzak fare durum bildirimi ve fare olayi aktarimi
                 server1.sendMouseState(true);
                 SyncMessage mouseStateMsg = SyncMessage.fromJson(crypto.decryptLine(phoneIn.readLine()));
@@ -356,8 +373,8 @@ public class CoreVerificationTest {
                 }
                 Path sampleFile = tempDir.resolve("ornek.bin");
                 Files.write(sampleFile, sampleBytes);
-                boolean fileSent = server1.sendFile(sampleFile.toFile(), null);
-                assert fileSent : "sendFile basarili olmaliydi.";
+                var fileSent = new java.util.concurrent.FutureTask<>(() -> server1.sendFile(sampleFile.toFile(), null));
+                Thread.startVirtualThread(fileSent);
 
                 SyncMessage fStart = SyncMessage.fromJson(crypto.decryptLine(phoneIn.readLine()));
                 assert fStart.type() == Type.FILE_START;
@@ -374,6 +391,25 @@ public class CoreVerificationTest {
                     receivedBytes.write(Base64.getDecoder().decode(fMsg.payload().substring(sep + 1)));
                 }
                 assert Arrays.equals(sampleBytes, receivedBytes.toByteArray()) : "Dosya icerigi birebir eslesmeliydi.";
+                assert !fileSent.isDone() : "Kayıt onayı gelmeden gönderici tamamlanmamalı.";
+                String receiptId = fStart.payload().split("[|]", 2)[0];
+                phoneOut.println(crypto.encryptLine(SyncMessage.create(Type.FILE_RESULT, "AgaPhone", savedToken, receiptId + "|OK").toJson()));
+                assert fileSent.get(2, TimeUnit.SECONDS) == agabridge.protocol.FileReceipts.Result.SAVED;
+
+                var rejected = new java.util.concurrent.FutureTask<>(() -> server1.sendFile(sampleFile.toFile(), null));
+                Thread.startVirtualThread(rejected);
+                SyncMessage rejectedStart = SyncMessage.fromJson(crypto.decryptLine(phoneIn.readLine()));
+                assert rejectedStart.type() == Type.FILE_START;
+                while (SyncMessage.fromJson(crypto.decryptLine(phoneIn.readLine())).type() != Type.FILE_END) { }
+                String rejectedId = rejectedStart.payload().split("[|]", 2)[0];
+                phoneOut.println(crypto.encryptLine(SyncMessage.create(Type.FILE_RESULT, "AgaPhone", savedToken, rejectedId + "|ERROR").toJson()));
+                assert rejected.get(2, TimeUnit.SECONDS) == agabridge.protocol.FileReceipts.Result.REJECTED;
+
+                var oldPeer = new java.util.concurrent.FutureTask<>(() -> server1.sendFile(sampleFile.toFile(), null));
+                Thread.startVirtualThread(oldPeer);
+                while (SyncMessage.fromJson(crypto.decryptLine(phoneIn.readLine())).type() != Type.FILE_END) { }
+                assert oldPeer.get(10, TimeUnit.SECONDS) == agabridge.protocol.FileReceipts.Result.UNCONFIRMED
+                        : "Eski istemci onay göndermediğinde başarı gösterilmemeli.";
                 Files.deleteIfExists(sampleFile);
 
                 // 3c. Telefondan masaustune cok parcali sifreli dosya aktarimi (Android \/ JSON kacisi dahil)
@@ -418,6 +454,8 @@ public class CoreVerificationTest {
                 assert incomingEndLatch.await(3, TimeUnit.SECONDS) : "Telefon -> Masaustu FILE_END ulasmadi.";
                 assert (phoneFileId + "|foto_test.bin|" + phoneBytes.length).equals(incomingFileMeta.get());
                 assert Arrays.equals(phoneBytes, assembledFromPhone.toByteArray()) : "Telefondan gelen dosya baytlari eslesmeliydi.";
+                server1.disconnect();
+                assert server1.getPhoneBatteryPercent() == -1 : "Bağlantı kapanınca eski pil verisi silinmeli.";
             }
         } finally {
             server1.stop();
@@ -947,18 +985,65 @@ public class CoreVerificationTest {
         return seq + 1L;
     }
 
+    private static javax.swing.JButton visibleButton(java.awt.Container parent, String label) {
+        for (java.awt.Component child : parent.getComponents()) {
+            if (!child.isVisible()) continue;
+            if (child instanceof javax.swing.JButton button && label.equals(button.getText())) return button;
+            if (child instanceof java.awt.Container container) {
+                javax.swing.JButton match = visibleButton(container, label);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
+    private static void testKaroHistoryActions() throws Exception {
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            AtomicReference<String> sent = new AtomicReference<>();
+            AtomicReference<String> copied = new AtomicReference<>();
+            AtomicReference<Integer> deleted = new AtomicReference<>();
+            var clipboard = new ClipboardView(sent::set, copied::set, deleted::set,
+                    () -> {}, area -> area.setText("Deneme"));
+            visibleButton(clipboard, "Panodan al").doClick(0);
+            visibleButton(clipboard, "Gönder").doClick(0);
+            assert "Deneme".equals(sent.get());
+            assert visibleButton(clipboard, "Kopyala") == null;
+            clipboard.renderItems(List.of(new ClipboardItem("Metin", Source.DESKTOP, 1L, true)));
+            visibleButton(clipboard, "Kopyala").doClick(0);
+            assert "Metin".equals(copied.get());
+            clipboard.renderItems(List.of());
+            assert visibleButton(clipboard, "Kopyala") == null;
+
+            var notifications = new NotificationsView(copied::set, deleted::set, () -> {});
+            var phone = new NotificationItem("A", "1", "A", "GENERIC", NotificationItem.Source.PHONE, 1L);
+            var desktop = new NotificationItem("B", "2", "B", "GENERIC", NotificationItem.Source.DESKTOP, 2L);
+            notifications.renderItems(List.of(phone, desktop));
+            visibleButton(notifications, "Masaüstü").doClick(0);
+            visibleButton(notifications, "Kopyala").doClick(0);
+            assert desktop.copyableText().equals(copied.get());
+            visibleButton(notifications, "Sil").doClick(0);
+            assert Integer.valueOf(1).equals(deleted.get());
+            notifications.renderItems(List.of(phone));
+            assert visibleButton(notifications, "Sil") == null;
+            visibleButton(notifications, "Tümü").doClick(0);
+            assert visibleButton(notifications, "Sil") != null;
+        });
+    }
+
     private static void testHomeViewAndUiZoomHeadless() throws Exception {
         AtomicReference<Throwable> edtErr = new AtomicReference<>();
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             try {
                 Theme.applyGlobalUIDefaults();
+                AtomicReference<String> opened = new AtomicReference<>();
                 HomeView hv = new HomeView(
-                        () -> {},
-                        () -> {},
-                        () -> {},
-                        () -> {},
-                        () -> {},
-                        () -> {},
+                        () -> opened.set("Pano"),
+                        () -> opened.set("Dosyalar"),
+                        () -> opened.set("Bildirimler"),
+                        () -> opened.set("Ekran yansıtma"),
+                        () -> opened.set("Uzak fare"),
+                        () -> opened.set("Oyun kolu"),
+                        () -> opened.set("Ayarlar"),
                         m -> {},
                         () -> {},
                         s -> {},
@@ -968,10 +1053,30 @@ public class CoreVerificationTest {
                 );
                 PairingPayload payload = new PairingPayload(1, "192.168.1.10", 8765, "123-456", "tok123", "Test-PC");
                 hv.renderConnectionState(ConnectionState.disconnected(ConnectionMode.QR_WIFI, payload));
+                for (String label : java.util.List.of("Pano", "Dosyalar", "Bildirimler", "Ekran yansıtma",
+                        "Uzak fare", "Oyun kolu", "Ayarlar")) {
+                    visibleButton(hv, label).doClick(0);
+                    assert label.equals(opened.get()) : label;
+                }
+                visibleButton(hv, "Telefonunu bağla").doClick(0);
+                assert visibleButton(hv, "Telefonunu bağla") == null;
                 hv.renderConnectionState(ConnectionState.disconnected(ConnectionMode.BLUETOOTH, payload));
+                visibleButton(hv, "‹  Ana sayfa").doClick(0);
+                assert visibleButton(hv, "Telefonunu bağla") != null;
                 hv.updateBluetoothStatus(true, "Bluetooth hazır", "AA:BB:CC:DD:EE:FF");
                 hv.renderConnectionState(new ConnectionState(true, "Pixel-Test", ConnectionMode.QR_WIFI, payload));
                 hv.renderConnectionState(new ConnectionState(true, "Pixel-Test", ConnectionMode.BLUETOOTH, payload));
+                assert !visibleButton(hv, "Ekran yansıtma").isEnabled();
+                assert visibleButton(hv, "Bağlı cihaz: Pixel-Test") != null;
+                visibleButton(hv, "Medya").doClick(0);
+                assert visibleButton(hv, "Panoyu gönder") != null;
+                assert visibleButton(hv, "Panoyu aç") != null;
+                assert !visibleButton(hv, "Ekranı yansıt").isEnabled();
+                visibleButton(hv, "Dosya seç").doClick(0);
+                assert "Dosyalar".equals(opened.get());
+                hv.showTiles();
+                hv.renderConnectionState(ConnectionState.disconnected(ConnectionMode.QR_WIFI, payload));
+                assert visibleButton(hv, "Ekran yansıtma").isEnabled();
                 hv.updateLatestItem(null);
                 hv.updateLatestItem(new ClipboardItem("Merhaba Test", Source.DESKTOP, System.currentTimeMillis(), true));
                 hv.updatePhoneNotifications(java.util.List.of(

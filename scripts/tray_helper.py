@@ -44,23 +44,30 @@ def main():
     tray = QSystemTrayIcon(QIcon(icon_path), app)
     tray.setToolTip(initial_tooltip)
 
+    app.setStyleSheet(
+        "QMenu { background: #242220; color: #fff9f3; padding: 7px; border: 1px solid #48413a; }"
+        "QMenu::item { padding: 7px 24px 7px 14px; border-radius: 9px; }"
+        "QMenu::item:selected { background: #ffab77; color: #291a11; }"
+        "QMenu::item:disabled { color: #b1a79f; }"
+        "QMenu::separator { height: 1px; background: #48413a; margin: 5px; }"
+    )
     menu = QMenu()
     keep_refs = []
     clipboard_refs = []
 
-    home_action = QAction("Ana Merkez", menu)
+    home_action = QAction("Ana sayfa", menu)
     home_action.triggered.connect(lambda _checked=False: print("OPEN:HOME", flush=True))
     menu.addAction(home_action)
     keep_refs.append(home_action)
 
-    clipboard_menu = menu.addMenu("Panolar")
+    clipboard_menu = menu.addMenu("Pano")
     keep_refs.append(clipboard_menu)
 
     def rebuild_clipboard_menu(items):
         clipboard_menu.clear()
         clipboard_refs.clear()
 
-        open_clip_action = QAction("Panolar Sayfasını Aç", clipboard_menu)
+        open_clip_action = QAction("Panoyu aç", clipboard_menu)
         open_clip_action.triggered.connect(lambda _checked=False: print("OPEN:CLIPBOARD", flush=True))
         clipboard_menu.addAction(open_clip_action)
         clipboard_refs.append(open_clip_action)
@@ -86,11 +93,11 @@ def main():
     rebuild_clipboard_menu([])
 
     other_pages = [
-        ("Dosya Aktarımı", "FILES"),
+        ("Dosyalar", "FILES"),
         ("Bildirimler", "NOTIFICATIONS"),
-        ("Ekran Yansıtma", "SCREEN"),
-        ("Uzak Fare", "MOUSE"),
-        ("Oyun Kolu", "GAMEPAD"),
+        ("Ekran yansıtma", "SCREEN"),
+        ("Uzak fare", "MOUSE"),
+        ("Oyun kolu", "GAMEPAD"),
         ("Ayarlar", "SETTINGS"),
     ]
 

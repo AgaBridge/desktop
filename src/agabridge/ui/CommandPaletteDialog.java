@@ -98,15 +98,15 @@ public final class CommandPaletteDialog extends JDialog {
         listWrap.add(listPanel, BorderLayout.NORTH);
 
         int prefW = owner != null
-                ? Math.min(Theme.scaled(460), Math.max(300, owner.getWidth() - 40))
-                : Theme.scaled(460);
+                ? Math.min(Theme.scaled(510), Math.max(300, owner.getWidth() - 40))
+                : Theme.scaled(510);
         scrollPane = new JScrollPane(listWrap);
         scrollPane.setOpaque(false);
         scrollPane.getViewport().setOpaque(false);
-        scrollPane.setPreferredSize(new Dimension(prefW, Theme.scaled(310)));
+        scrollPane.setPreferredSize(new Dimension(prefW, Math.min(Theme.scaled(335), Math.max(125, (owner == null ? 720 : owner.getHeight()) - Theme.scaled(260)))));
         ModernScrollBarUI.styleScrollPane(scrollPane, false);
 
-        shell.add(searchWrap, BorderLayout.NORTH);
+        shell.add(Karo.stack(Karo.hero("Komutlar", "Sayfa veya işlem ara", "tune"), searchWrap), BorderLayout.NORTH);
         shell.add(scrollPane, BorderLayout.CENTER);
         setContentPane(shell);
 

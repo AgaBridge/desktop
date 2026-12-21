@@ -41,11 +41,12 @@ public class StyledButton extends JButton {
         this.baseColor = baseColor;
         this.hoverColor = hoverColor;
         this.borderColor = borderColor;
-        this.radius = radius;
+        this.radius = radius * 3;
 
         setForeground(textColor);
         setFont(font);
         setFocusPainted(false);
+        setRolloverEnabled(true);
         setBorderPainted(false);
         setContentAreaFilled(false);
         setOpaque(false);
@@ -91,6 +92,12 @@ public class StyledButton extends JButton {
         this.hoverColor = hoverColor;
         setForeground(textColor);
         repaint();
+    }
+
+    void recolor(Theme.Accent old) {
+        if (baseColor == old.color) baseColor = Theme.ACCENT;
+        if (hoverColor == old.highlight) hoverColor = Theme.ACCENT_HOVER;
+        if (borderColor == old.color) borderColor = Theme.ACCENT;
     }
 
     private void stepAnimation() {
@@ -140,8 +147,8 @@ public class StyledButton extends JButton {
         g2.setColor(fill);
         g2.fillRoundRect(0, 0, w - 1, h - 1, radius, radius);
 
-        if (borderColor != null) {
-            g2.setColor(borderColor);
+        if (hasFocus() || (borderColor != null && !Theme.BORDER_SUBTLE.equals(borderColor))) {
+            g2.setColor(hasFocus() ? Theme.TEXT_PRIMARY : borderColor);
             g2.setStroke(new BasicStroke(1f));
             g2.drawRoundRect(0, 0, w - 1, h - 1, radius, radius);
         }

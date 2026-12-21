@@ -43,7 +43,7 @@ echo [2/4] Windows uygulama ikonu olusturuluyor...
     echo     public static void main^(String[] args^) throws Exception {
     echo         Path pngPath = Path.of^(args[0]^);
     echo         Path icoPath = Path.of^(args[1]^);
-    echo         AppLogo.writeTrayIconPng^(pngPath^);
+    echo         AppLogo.writeBrandIconPng^(pngPath^);
     echo         byte[] png = Files.readAllBytes^(pngPath^);
     echo         ByteBuffer hdr = ByteBuffer.allocate^(22^).order^(ByteOrder.LITTLE_ENDIAN^);
     echo         hdr.putShort^(^(short^) 0^);
@@ -80,11 +80,11 @@ echo [3/4] Gomulu Java 25 ile Windows uygulama imaji paketleniyor...
 jpackage ^
     --type app-image ^
     --name AgaBridge ^
-    --app-version 0.1.0 ^
+    --app-version 0.1.1 ^
     --vendor AgaBridge ^
     --icon "%PROJECT_DIR%\build\win-pkg\agabridge.ico" ^
     --input "%PROJECT_DIR%\build\install\AgaBridge\lib" ^
-    --main-jar AgaBridge-0.1.0.jar ^
+    --main-jar AgaBridge-0.1.1.jar ^
     --main-class agabridge.Main ^
     --dest "%PROJECT_DIR%\build\distributions" ^
     --java-options "-Dfile.encoding=UTF-8" ^
@@ -134,5 +134,5 @@ if errorlevel 1 (
 )
 
 echo.
-echo HAZIR KURULUM DOSYASI: %PROJECT_DIR%\build\distributions\AgaBridge-Setup-0.1.0.exe
+echo HAZIR KURULUM DOSYASI: %PROJECT_DIR%\build\distributions\AgaBridge-Setup-0.1.1.exe
 endlocal

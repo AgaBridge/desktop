@@ -33,7 +33,7 @@ fi
 
 ICON_PATH="$BASE_DIR/assets/logo.png"
 if [[ ! -f "$ICON_PATH" ]]; then
-    ICON_PATH="$HOME/.agabridge/tray-icon.png"
+    ICON_PATH="agabridge"
 fi
 
 AUTOSTART_DIR="$HOME/.config/autostart"

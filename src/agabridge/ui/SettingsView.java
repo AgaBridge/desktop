@@ -5,15 +5,11 @@ import agabridge.model.ConnectionMode;
 import agabridge.service.ServiceInstaller;
 import agabridge.service.SettingsStore;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
@@ -21,7 +17,6 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
@@ -32,6 +27,7 @@ import javax.swing.border.EmptyBorder;
 public class SettingsView extends JPanel {
     private final Consumer<AppSettings> onSaveSettings;
     private final Consumer<String> feedbackConsumer;
+    private final Runnable onAccentChanged;
 
     private ToggleSwitch autoSyncToggle;
     private ToggleSwitch notifyToggle;
@@ -46,8 +42,8 @@ public class SettingsView extends JPanel {
     private JLabel serviceStatusLabel;
     private JLabel firewallStatusLabel;
     private AppSettings lastApplied = AppSettings.defaults();
-    private final List<ResponsiveRow> stackableRows = new ArrayList<>();
-    private boolean stackedMode = false;
+
+
 
     public SettingsView(AppSettings initialSettings, Consumer<AppSettings> onSaveSettings) {
         this(initialSettings, onSaveSettings, null);
@@ -58,66 +54,60 @@ public class SettingsView extends JPanel {
             Consumer<AppSettings> onSaveSettings,
             Consumer<String> feedbackConsumer
     ) {
+        this(initialSettings, onSaveSettings, feedbackConsumer, () -> {});
+    }
+
+    SettingsView(
+            AppSettings initialSettings,
+            Consumer<AppSettings> onSaveSettings,
+            Consumer<String> feedbackConsumer,
+            Runnable onAccentChanged
+    ) {
         this.onSaveSettings = onSaveSettings;
         this.feedbackConsumer = feedbackConsumer;
+        this.onAccentChanged = onAccentChanged;
 
         setOpaque(false);
         setLayout(new BorderLayout(0, 0));
-        setBorder(new EmptyBorder(18, 24, 18, 18));
-
-        ScrollablePanel contentWrap = new ScrollablePanel(new BorderLayout());
-        contentWrap.setBorder(new EmptyBorder(4, 0, 4, 6));
-        contentWrap.add(buildContent(), BorderLayout.NORTH);
-
-        JScrollPane scroll = new JScrollPane(contentWrap);
-        scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
-        ModernScrollBarUI.styleScrollPane(scroll, false);
-
-        add(scroll, BorderLayout.CENTER);
+        setBorder(new EmptyBorder(4, 22, 20, 22));
+        JPanel preferences = Karo.stack(Karo.hero("Ayarlar", "Bu bilgisayar", "tune"), buildSyncSection());
+        JPanel network = Karo.stack(buildNetworkSection(), buildColors(), buildSaveBar());
+        add(Karo.columns(preferences, network, .48, 840));
         applySettings(initialSettings);
-
-        addComponentListener(new ComponentAdapter() {
-            @Override
-            public void componentResized(ComponentEvent e) {
-                applyResponsiveLayout();
-            }
-
-            @Override
-            public void componentShown(ComponentEvent e) {
-                applyResponsiveLayout();
-            }
-        });
     }
 
-    private void applyResponsiveLayout() {
-        int w = getWidth();
-        if (w <= 0) {
-            return;
+    private JPanel buildColors() {
+        JPanel box = Karo.card(new BorderLayout(0, 12));
+        box.add(Karo.label("Vurgu rengi", Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        JPanel choices = Karo.panel(new java.awt.GridLayout(1, 4, 7, 0));
+        for (var option : Theme.Accent.values()) {
+            StyledButton swatch = new StyledButton(option.title, option.color, option.highlight,
+                    Theme.PILL_ACTIVE_FG, 12, Theme.FONT_SMALL_BOLD) {
+                @Override void recolor(Theme.Accent old) { /* Fixed palette sample. */ }
+                @Override protected void paintComponent(java.awt.Graphics g) {
+                    super.paintComponent(g);
+                    if (Theme.accent == option) {
+                        g.setColor(Theme.PILL_ACTIVE_FG);
+                        g.fillRoundRect(getWidth()/2 - 10, getHeight()-7, 20, 3, 3, 3);
+                    }
+                }
+            };
+            swatch.setMinHeight(40);
+            swatch.setMargin(new Insets(4, 2, 4, 2));
+            swatch.addActionListener(e -> {
+                try {
+                    Component root = this;
+                    while (root.getParent() != null) root = root.getParent();
+                    Theme.changeAccent(root, option);
+                    onAccentChanged.run();
+                } catch (java.io.IOException ex) {
+                    if (feedbackConsumer != null) feedbackConsumer.accept("Renk kaydedilemedi.");
+                }
+            });
+            choices.add(swatch);
         }
-        float scale = Math.max(0.85f, Theme.getScale());
-        boolean wantStack = (w - 48) < Math.round(520 * scale);
-        if (wantStack != stackedMode) {
-            stackedMode = wantStack;
-            for (ResponsiveRow row : stackableRows) {
-                row.setStacked(stackedMode);
-            }
-            revalidate();
-            repaint();
-        }
-    }
-
-    private JPanel buildContent() {
-        JPanel stack = new JPanel();
-        stack.setOpaque(false);
-        stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
-
-        stack.add(buildSyncSection());
-        stack.add(Box.createVerticalStrut(16));
-        stack.add(buildNetworkSection());
-        stack.add(Box.createVerticalStrut(16));
-        stack.add(buildSaveBar());
-        return stack;
+        box.add(choices);
+        return box;
     }
 
     private JPanel buildSyncSection() {
@@ -140,18 +130,18 @@ public class SettingsView extends JPanel {
         maxHistoryField.setColumns(6);
 
         card.add(title);
-        card.add(Box.createVerticalStrut(14));
-        card.add(toggleRow("Masaüstü panosundaki değişiklikleri otomatik algıla", autoSyncToggle));
-        card.add(Box.createVerticalStrut(12));
-        card.add(toggleRow("Telefondan gelen bildirimleri sistem uyarısı olarak göster", notifyToggle));
-        card.add(Box.createVerticalStrut(12));
-        card.add(toggleRow("Masaüstü bildirimlerini telefona gönder", forwardDesktopNotifsToggle));
-        card.add(Box.createVerticalStrut(12));
-        card.add(toggleRow("Uygulamayı sistem tepsisinde simge durumunda başlat", minimizedToggle));
-        card.add(Box.createVerticalStrut(12));
-        card.add(toggleRow("Üst çubukta canlı ağ gecikmesini (ms) göster", latencyToggle));
-        card.add(Box.createVerticalStrut(12));
-        card.add(labeledRow("Pano Geçmişi Limiti (1 - 500 öğe)", wrapInput(maxHistoryField)));
+        card.add(Box.createVerticalStrut(24));
+        card.add(toggleRow("Panoyu otomatik eşitle", autoSyncToggle));
+        card.add(Box.createVerticalStrut(22));
+        card.add(toggleRow("Telefon bildirimlerini burada göster", notifyToggle));
+        card.add(Box.createVerticalStrut(22));
+        card.add(toggleRow("Bildirimleri telefona gönder", forwardDesktopNotifsToggle));
+        card.add(Box.createVerticalStrut(22));
+        card.add(toggleRow("Sistem tepsisinde başlat", minimizedToggle));
+        card.add(Box.createVerticalStrut(22));
+        card.add(toggleRow("Ağ gecikmesini göster (ms)", latencyToggle));
+        card.add(Box.createVerticalStrut(21));
+        card.add(labeledRow("Pano geçmişi sınırı (1–500)", wrapInput(maxHistoryField)));
         return card;
     }
 
@@ -161,7 +151,7 @@ public class SettingsView extends JPanel {
         card.setBorder(new EmptyBorder(18, 20, 18, 20));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel title = new JLabel("Bağlantı ve Cihaz");
+        JLabel title = new JLabel("Bağlantı ve cihaz");
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -170,17 +160,17 @@ public class SettingsView extends JPanel {
         portField = styledInput("8765");
 
         modeControl = new SegmentedControl(
-                List.of("QR / Yerel Ağ", "Bluetooth"),
+                List.of("Wi-Fi", "Bluetooth"),
                 idx -> selectedMode = (idx == 0) ? ConnectionMode.QR_WIFI : ConnectionMode.BLUETOOTH
         );
 
         card.add(title);
         card.add(Box.createVerticalStrut(14));
-        card.add(labeledRow("Bu Cihazın Adı", wrapInput(deviceNameField)));
-        card.add(Box.createVerticalStrut(12));
-        card.add(labeledRow("Varsayılan Bağlantı Yöntemi", modeControl));
-        card.add(Box.createVerticalStrut(12));
-        card.add(labeledRow("Yerel Ağ Portu", wrapInput(portField)));
+        card.add(labeledRow("Cihaz adı", wrapInput(deviceNameField)));
+        card.add(Box.createVerticalStrut(21));
+        card.add(labeledRow("Varsayılan bağlantı", modeControl));
+        card.add(Box.createVerticalStrut(21));
+        card.add(labeledRow("Yerel ağ portu", wrapInput(portField)));
         card.add(Box.createVerticalStrut(14));
         card.add(buildServiceRow());
         if (ServiceInstaller.isWindows()) {
@@ -212,7 +202,7 @@ public class SettingsView extends JPanel {
         left.add(Box.createVerticalStrut(3));
         left.add(firewallStatusLabel);
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         actions.setOpaque(false);
 
         StyledButton allowBtn = new StyledButton("İzin Ver", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.ACCENT, 10, Theme.FONT_SMALL, Theme.BORDER);
@@ -222,9 +212,7 @@ public class SettingsView extends JPanel {
         allowBtn.addActionListener(e -> runWindowsFirewallAction());
         actions.add(allowBtn);
 
-        ResponsiveRow row = new ResponsiveRow(left, actions);
-        stackableRows.add(row);
-        return row;
+        return formRow(left, actions);
     }
 
     private void refreshWindowsFirewallStatusAsync() {
@@ -271,7 +259,7 @@ public class SettingsView extends JPanel {
         left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
 
         String osText = ServiceInstaller.isWindows() ? "Windows Başlangıç" : "Sistem Tepsisinde Başlangıç";
-        WrapLabel title = new WrapLabel("Bilgisayar Açılışında Otomatik Başlat (" + osText + ")", Theme.FONT_BODY, Theme.TEXT_SECONDARY);
+        WrapLabel title = new WrapLabel("Açılışta başlat (" + osText + ")", Theme.FONT_BODY, Theme.TEXT_SECONDARY);
 
         serviceStatusLabel = new JLabel();
         serviceStatusLabel.setFont(Theme.FONT_SMALL);
@@ -283,7 +271,7 @@ public class SettingsView extends JPanel {
         left.add(Box.createVerticalStrut(3));
         left.add(serviceStatusLabel);
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         actions.setOpaque(false);
 
         StyledButton installBtn = new StyledButton("Sisteme Kur", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.ACCENT, 10, Theme.FONT_SMALL, Theme.BORDER);
@@ -299,9 +287,7 @@ public class SettingsView extends JPanel {
         actions.add(installBtn);
         actions.add(uninstallBtn);
 
-        ResponsiveRow row = new ResponsiveRow(left, actions);
-        stackableRows.add(row);
-        return row;
+        return formRow(left, actions);
     }
 
     private void refreshServiceStatus() {
@@ -350,7 +336,7 @@ public class SettingsView extends JPanel {
         bar.setOpaque(false);
         bar.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        StyledButton saveBtn = new StyledButton("Ayarları Kaydet", Theme.ACCENT, Theme.ACCENT_HOVER, Color.WHITE, 12, Theme.FONT_BODY_BOLD);
+        StyledButton saveBtn = new StyledButton("Ayarları kaydet", Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG, 12, Theme.FONT_BODY_BOLD);
         saveBtn.addActionListener(e -> onSaveSettings.accept(collectSettings()));
 
         bar.add(saveBtn);
@@ -400,7 +386,7 @@ public class SettingsView extends JPanel {
     }
 
     private JPanel toggleRow(String labelText, ToggleSwitch toggle) {
-        JPanel row = new JPanel(new BorderLayout(12, 0));
+        JPanel row = Karo.compactRow(new BorderLayout(12, 0));
         row.setOpaque(false);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
 
@@ -413,50 +399,14 @@ public class SettingsView extends JPanel {
 
     private JPanel labeledRow(String labelText, Component field) {
         WrapLabel label = new WrapLabel(labelText, Theme.FONT_BODY, Theme.TEXT_SECONDARY);
-        ResponsiveRow row = new ResponsiveRow(label, field);
-        stackableRows.add(row);
-        return row;
+        return formRow(label, field);
     }
 
-    private static final class ResponsiveRow extends JPanel {
-        private final Component left;
-        private final Component right;
-        private final JPanel rightWrap;
-        private boolean stacked = false;
-
-        ResponsiveRow(Component left, Component right) {
-            super(new BorderLayout(12, 0));
-            this.left = left;
-            this.right = right;
-            this.rightWrap = centerVertically(right);
-            setOpaque(false);
-            setAlignmentX(Component.LEFT_ALIGNMENT);
-            add(left, BorderLayout.CENTER);
-            add(rightWrap, BorderLayout.EAST);
-        }
-
-        void setStacked(boolean stacked) {
-            if (this.stacked == stacked) {
-                return;
-            }
-            this.stacked = stacked;
-            removeAll();
-            if (stacked) {
-                setLayout(new BorderLayout(0, 6));
-                JPanel leftAlignedControl = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-                leftAlignedControl.setOpaque(false);
-                leftAlignedControl.add(right);
-                add(left, BorderLayout.NORTH);
-                add(leftAlignedControl, BorderLayout.SOUTH);
-            } else {
-                setLayout(new BorderLayout(12, 0));
-                rightWrap.removeAll();
-                rightWrap.add(right);
-                add(left, BorderLayout.CENTER);
-                add(rightWrap, BorderLayout.EAST);
-            }
-            revalidate();
-        }
+    private JPanel formRow(Component caption, Component control) {
+        JPanel row = Karo.compactRow(new BorderLayout(0, 7));
+        row.add(caption, BorderLayout.NORTH);
+        row.add(control);
+        return row;
     }
 
     private static JPanel centerVertically(Component comp) {
@@ -468,13 +418,13 @@ public class SettingsView extends JPanel {
 
     private JPanel wrapInput(JTextField field) {
         RoundedPanel wrap = new RoundedPanel(12, Theme.BG_INPUT, Theme.BORDER, new BorderLayout());
-        wrap.setBorder(new EmptyBorder(6, 12, 6, 12));
+        wrap.setBorder(new EmptyBorder(10, 14, 10, 14));
         wrap.add(field, BorderLayout.CENTER);
         return wrap;
     }
 
     private JTextField styledInput(String value) {
-        JTextField tf = new JTextField(value, 12);
+        JTextField tf = new JTextField(value, 18);
         tf.setOpaque(false);
         tf.setForeground(Theme.TEXT_PRIMARY);
         tf.setCaretColor(Theme.TEXT_PRIMARY);

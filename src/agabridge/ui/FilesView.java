@@ -2,10 +2,12 @@ package agabridge.ui;
 
 import agabridge.service.IncomingFileReceiver;
 import agabridge.service.SyncTransport;
+import agabridge.service.TransferHistoryStore;
+import agabridge.service.TransferHistoryStore.Direction;
+import agabridge.service.TransferHistoryStore.Entry;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -23,14 +25,13 @@ import java.awt.dnd.DropTargetDropEvent;
 import java.awt.dnd.DropTargetEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalTime;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -39,11 +40,13 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
-import javax.swing.JFileChooser;
+import java.awt.FileDialog;
+import java.awt.Frame;
+import java.awt.GridBagLayout;
+import java.awt.GridBagConstraints;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
-import javax.swing.JScrollPane;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
@@ -52,8 +55,8 @@ import javax.swing.border.EmptyBorder;
  * Dosya Aktarimi sayfasi: kareli ve kesikli cizgili surukle-birak alani ile dosya gonderir.
  */
 public class FilesView extends JPanel {
-    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss");
-    private static final int MAX_RECORDS = 100;
+    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss")
+            .withZone(ZoneId.systemDefault());
 
     private final SyncTransport transport;
     private final Consumer<String> feedbackConsumer;
@@ -64,34 +67,46 @@ public class FilesView extends JPanel {
     });
     private final IncomingFileReceiver incomingReceiver;
 
-    private final List<TransferRecord> records = new ArrayList<>();
+    private final TransferHistoryStore historyStore;
     private File selectedFile;
     private boolean transferring = false;
 
     private DropZonePanel dropZone;
-    private DropIconView dropIconView;
+    private Karo.History history;
     private JLabel selectedFileLabel;
     private JLabel selectedSizeLabel;
     private StyledButton removeFileBtn;
     private StyledButton chooseBtn;
     private StyledButton sendBtn;
     private JProgressBar progressBar;
-    private JPanel historyListPanel;
+    private java.util.function.IntConsumer progressListener = value -> {};
 
-    private record TransferRecord(String fileName, String sizeText, String direction, String status, String time, File savedFile) {
+    void setProgressListener(java.util.function.IntConsumer listener) {
+        progressListener = listener;
     }
 
+    private void showProgress(boolean active) {
+        progressBar.setVisible(active);
+        progressListener.accept(active ? progressBar.getValue() : -1);
+    }
+    private JPanel historyListPanel;
+
     public FilesView(SyncTransport transport, Consumer<String> feedbackConsumer) {
+        this(transport, feedbackConsumer, new TransferHistoryStore());
+    }
+
+    FilesView(SyncTransport transport, Consumer<String> feedbackConsumer, TransferHistoryStore historyStore) {
         this.transport = transport;
         this.feedbackConsumer = feedbackConsumer;
+        this.historyStore = historyStore;
         this.incomingReceiver = new IncomingFileReceiver(createIncomingListener());
 
         setOpaque(false);
         setLayout(new BorderLayout(0, 14));
-        setBorder(new EmptyBorder(20, 24, 18, 24));
+        setBorder(new EmptyBorder(4, 22, 20, 22));
 
-        add(buildSenderCard(), BorderLayout.NORTH);
-        add(buildHistorySection(), BorderLayout.CENTER);
+        JPanel sender = Karo.stack(Karo.hero("Dosyalar", "Telefona dosya gönder", "files"), buildSenderCard());
+        add(Karo.columns(sender, buildHistorySection(), .43, 780));
     }
 
     private IncomingFileReceiver.Listener createIncomingListener() {
@@ -102,7 +117,7 @@ public class FilesView extends JPanel {
                     if (!transferring) {
                         progressBar.setValue(0);
                         progressBar.setString("Alınıyor: " + fileName + " (%0)");
-                        progressBar.setVisible(true);
+                        showProgress(true);
                     }
                     feedbackConsumer.accept("Telefondan dosya alınıyor: " + fileName);
                 });
@@ -115,30 +130,24 @@ public class FilesView extends JPanel {
                         progressBar.setValue(percent);
                         progressBar.setString("Alınıyor: " + fileName + " (" + percent + "% • "
                                 + formatSize(receivedBytes) + " / " + formatSize(expectedBytes) + ")");
-                        progressBar.setVisible(true);
+                        showProgress(true);
                     }
                 });
             }
 
             @Override
             public void onTransferCompleted(String fileName, long finalBytes, Path savedPath, boolean success) {
-                String time = LocalTime.now().format(TIME_FORMAT);
+                boolean logged = saveHistoryRecord(new Entry(fileName, finalBytes, Direction.INCOMING,
+                        success ? "Tamamlandı" : "Başarısız", System.currentTimeMillis(), success ? savedPath : null));
                 SwingUtilities.invokeLater(() -> {
                     if (!transferring) {
-                        progressBar.setVisible(false);
+                        showProgress(false);
                     }
-                    addHistoryRecord(new TransferRecord(
-                            fileName,
-                            formatSize(finalBytes),
-                            "Alındı",
-                            success ? "Tamamlandı" : "Başarısız",
-                            time,
-                            savedPath.toFile()
-                    ));
                     refreshHistory();
-                    feedbackConsumer.accept(success
+                    String message = success
                             ? fileName + " kaydedildi: " + savedPath
-                            : fileName + " kaydedilirken hata oluştu.");
+                            : fileName + " kaydedilirken hata oluştu.";
+                    feedbackConsumer.accept(message + (logged ? "" : " Aktarım geçmişi diske yazılamadı."));
                 });
             }
 
@@ -146,7 +155,7 @@ public class FilesView extends JPanel {
             public void onTransferError(String message) {
                 SwingUtilities.invokeLater(() -> {
                     if (!transferring) {
-                        progressBar.setVisible(false);
+                        showProgress(false);
                     }
                     feedbackConsumer.accept(message);
                 });
@@ -156,17 +165,20 @@ public class FilesView extends JPanel {
             public void onTransfersCanceled() {
                 SwingUtilities.invokeLater(() -> {
                     if (!transferring) {
-                        progressBar.setVisible(false);
+                        showProgress(false);
                     }
                 });
             }
         };
     }
 
-    private void addHistoryRecord(TransferRecord record) {
-        records.add(0, record);
-        while (records.size() > MAX_RECORDS) {
-            records.remove(records.size() - 1);
+    private boolean saveHistoryRecord(Entry record) {
+        try {
+            historyStore.append(record);
+            return true;
+        } catch (java.io.IOException ex) {
+            System.err.println("Aktarım geçmişi kaydedilemedi: " + ex.getMessage());
+            return false;
         }
     }
 
@@ -180,12 +192,8 @@ public class FilesView extends JPanel {
         RoundedPanel card = new RoundedPanel(20, Theme.BG_CARD, Theme.BORDER, new BorderLayout(0, 12));
         card.setBorder(new EmptyBorder(16, 18, 16, 18));
 
-        JLabel title = new JLabel("Telefona Dosya Gönder");
-        title.setFont(Theme.FONT_SECTION);
-        title.setForeground(Theme.TEXT_PRIMARY);
-
         dropZone = new DropZonePanel();
-        dropZone.setLayout(new BoxLayout(dropZone, BoxLayout.Y_AXIS));
+        dropZone.setLayout(new GridBagLayout());
         dropZone.setBorder(new EmptyBorder(20, 18, 18, 18));
         dropZone.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         dropZone.addMouseListener(new MouseAdapter() {
@@ -207,58 +215,52 @@ public class FilesView extends JPanel {
             }
         });
 
-        dropIconView = new DropIconView();
-        dropIconView.setAlignmentX(Component.CENTER_ALIGNMENT);
+        JComponent upload = Karo.art("files", 112, 86);
 
-        selectedFileLabel = new JLabel("Dosyayı buraya sürükleyin veya tıklayıp seçin", SwingConstants.CENTER);
+        selectedFileLabel = new JLabel("Dosyayı buraya bırak", SwingConstants.CENTER);
         selectedFileLabel.putClientProperty("html.disable", Boolean.TRUE);
         selectedFileLabel.setFont(Theme.FONT_BODY_BOLD);
         selectedFileLabel.setForeground(Theme.TEXT_PRIMARY);
-        selectedFileLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
         selectedFileLabel.setMinimumSize(new Dimension(0, 0));
 
-        selectedSizeLabel = new JLabel("Fotoğraf, PDF, APK, ZIP veya herhangi bir dosya", SwingConstants.CENTER);
+        selectedSizeLabel = new JLabel("veya seçmek için tıkla", SwingConstants.CENTER);
         selectedSizeLabel.putClientProperty("html.disable", Boolean.TRUE);
         selectedSizeLabel.setFont(Theme.FONT_SMALL);
         selectedSizeLabel.setForeground(Theme.TEXT_MUTED);
-        selectedSizeLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
         selectedSizeLabel.setMinimumSize(new Dimension(0, 0));
 
-        removeFileBtn = new StyledButton("Koyulan Dosyayı Kaldır", Theme.BG_CARD_ALT, Theme.DANGER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
+        removeFileBtn = new StyledButton("Seçimi kaldır", Theme.BG_CARD_ALT, Theme.DANGER_HOVER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
         removeFileBtn.setMargin(new Insets(4, 12, 4, 12));
         removeFileBtn.setMinHeight(28);
-        removeFileBtn.setAlignmentX(Component.CENTER_ALIGNMENT);
         removeFileBtn.setVisible(false);
         removeFileBtn.addActionListener(e -> clearSelectedFile());
 
-        dropZone.add(Box.createVerticalGlue());
-        dropZone.add(dropIconView);
-        dropZone.add(Box.createVerticalStrut(10));
-        dropZone.add(selectedFileLabel);
-        dropZone.add(Box.createVerticalStrut(4));
-        dropZone.add(selectedSizeLabel);
-        dropZone.add(Box.createVerticalStrut(10));
-        dropZone.add(removeFileBtn);
-        dropZone.add(Box.createVerticalGlue());
+        GridBagConstraints c = new GridBagConstraints();
+        c.gridx = 0;
+        c.weightx = 1;
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.insets = new Insets(4, 0, 4, 0);
+        dropZone.add(upload, c);
+        dropZone.add(selectedFileLabel, c);
+        dropZone.add(selectedSizeLabel, c);
+        c.fill = GridBagConstraints.NONE;
+        dropZone.add(removeFileBtn, c);
 
         if (!java.awt.GraphicsEnvironment.isHeadless()) {
             new DropTarget(dropZone, new DropTargetAdapter() {
                 @Override
                 public void dragEnter(DropTargetDragEvent dtde) {
                     dropZone.setDragActive(true);
-                    dropIconView.setDragActive(true);
                 }
 
                 @Override
                 public void dragExit(DropTargetEvent dte) {
                     dropZone.setDragActive(false);
-                    dropIconView.setDragActive(false);
                 }
 
                 @Override
                 public void drop(DropTargetDropEvent dtde) {
                     dropZone.setDragActive(false);
-                    dropIconView.setDragActive(false);
                     try {
                         dtde.acceptDrop(DnDConstants.ACTION_COPY);
                         Object data = dtde.getTransferable().getTransferData(DataFlavor.javaFileListFlavor);
@@ -276,18 +278,18 @@ public class FilesView extends JPanel {
         progressBar = new JProgressBar(0, 100);
         progressBar.setStringPainted(true);
         progressBar.setValue(0);
-        progressBar.setVisible(false);
+        showProgress(false);
         progressBar.setBackground(Theme.BG_INPUT);
         progressBar.setForeground(Theme.ACCENT);
         progressBar.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
 
-        JPanel actions = new JPanel(new WrapLayout(FlowLayout.RIGHT, 8, 4));
+        JPanel actions = new JPanel(new java.awt.GridLayout(1, 2, 8, 0));
         actions.setOpaque(false);
 
-        chooseBtn = new StyledButton("Dosya Seç", Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
+        chooseBtn = new StyledButton("Dosya seç", Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
         chooseBtn.addActionListener(e -> openFileChooser());
 
-        sendBtn = new StyledButton("Telefona Gönder", Theme.ACCENT, Theme.ACCENT_HOVER, Color.WHITE, 10, Theme.FONT_SMALL);
+        sendBtn = new StyledButton("Gönder", Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG, 10, Theme.FONT_SMALL);
         sendBtn.setEnabled(false);
         sendBtn.addActionListener(e -> startSend());
 
@@ -299,25 +301,25 @@ public class FilesView extends JPanel {
         southBox.add(progressBar, BorderLayout.NORTH);
         southBox.add(actions, BorderLayout.SOUTH);
 
-        card.add(title, BorderLayout.NORTH);
+
         card.add(dropZone, BorderLayout.CENTER);
         card.add(southBox, BorderLayout.SOUTH);
         return card;
     }
 
     private JPanel buildHistorySection() {
-        JPanel section = new JPanel(new BorderLayout(0, 10));
+        JPanel section = Karo.card(new BorderLayout(0, 15));
         section.setOpaque(false);
 
         JPanel headRow = new JPanel(new BorderLayout(12, 0));
         headRow.setOpaque(false);
 
-        JLabel title = new JLabel("Aktarım Geçmişi");
+        JLabel title = new JLabel("Aktarım geçmişi");
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
 
         Path incomingDir = IncomingFileReceiver.resolveIncomingDir();
-        JLabel savePathInfo = new JLabel("Klasör: " + incomingDir, SwingConstants.RIGHT);
+        JLabel savePathInfo = new JLabel("Klasörü aç  ↗", SwingConstants.RIGHT);
         savePathInfo.putClientProperty("html.disable", Boolean.TRUE);
         savePathInfo.setFont(Theme.FONT_SMALL);
         savePathInfo.setForeground(Theme.TEXT_MUTED);
@@ -349,18 +351,9 @@ public class FilesView extends JPanel {
         historyListPanel.setLayout(new BoxLayout(historyListPanel, BoxLayout.Y_AXIS));
         historyListPanel.setBorder(new EmptyBorder(0, 0, 4, 4));
 
-        ScrollablePanel historyWrap = new ScrollablePanel(new BorderLayout());
-        historyWrap.setOpaque(true);
-        historyWrap.setBackground(Theme.BG_WORKSPACE);
-        historyWrap.add(historyListPanel, BorderLayout.NORTH);
-
-        JScrollPane scroll = new JScrollPane(historyWrap);
-        scroll.setOpaque(false);
-        scroll.getViewport().setBackground(Theme.BG_WORKSPACE);
-        ModernScrollBarUI.styleScrollPane(scroll, false);
-
+        history = new Karo.History(historyListPanel, "files", "Aktarım yok", "Gönderilen ve alınan dosyalar burada görünür.");
         section.add(headRow, BorderLayout.NORTH);
-        section.add(scroll, BorderLayout.CENTER);
+        section.add(history, BorderLayout.CENTER);
         refreshHistory();
         return section;
     }
@@ -375,21 +368,31 @@ public class FilesView extends JPanel {
         }
     }
 
-    private void openFileChooser() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Gönderilecek Dosyayı Seçin");
-        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-            File chosen = chooser.getSelectedFile();
-            if (chosen != null && chosen.isFile()) {
-                setSelectedFile(chosen);
+    void openFileChooser() {
+        if (transferring) return;
+        File chosen = chooseFile("Gönderilecek dosyayı seç", FileDialog.LOAD, null);
+        if (chosen != null && chosen.isFile()) {
+            setSelectedFile(chosen);
+        }
+    }
+
+    private File chooseFile(String title, int mode, File initial) {
+        FileDialog dialog = new FileDialog((Frame) SwingUtilities.getWindowAncestor(this), title, mode);
+        try {
+            if (initial != null) {
+                dialog.setDirectory(initial.getParent());
+                dialog.setFile(initial.getName());
             }
+            dialog.setVisible(true);
+            return dialog.getFile() == null ? null : new File(dialog.getDirectory(), dialog.getFile());
+        } finally {
+            dialog.dispose();
         }
     }
 
     private void setSelectedFile(File file) {
         this.selectedFile = file;
         dropZone.setHasFile(true);
-        dropIconView.setHasFile(true);
         selectedFileLabel.setText(file.getName());
         selectedFileLabel.setToolTipText(file.getName());
         String sub = formatSize(file.length()) + "  •  " + file.getAbsolutePath();
@@ -405,10 +408,9 @@ public class FilesView extends JPanel {
         }
         this.selectedFile = null;
         dropZone.setHasFile(false);
-        dropIconView.setHasFile(false);
-        selectedFileLabel.setText("Dosyayı buraya sürükleyin veya tıklayıp seçin");
+        selectedFileLabel.setText("Dosyayı buraya bırak");
         selectedFileLabel.setToolTipText(null);
-        selectedSizeLabel.setText("Fotoğraf, PDF, APK, ZIP veya herhangi bir dosya");
+        selectedSizeLabel.setText("veya seçmek için tıkla");
         selectedSizeLabel.setToolTipText(null);
         removeFileBtn.setVisible(false);
         sendBtn.setEnabled(false);
@@ -431,48 +433,50 @@ public class FilesView extends JPanel {
         sendBtn.setEnabled(false);
         progressBar.setValue(0);
         progressBar.setString("Başlatılıyor...");
-        progressBar.setVisible(true);
+        showProgress(true);
 
         transferExecutor.submit(() -> {
-            boolean ok = transport.sendFile(targetFile, (sent, total) -> {
-                int pct = total <= 0 ? 100 : (int) Math.min(100, (sent * 100L) / total);
+            var result = transport.sendFile(targetFile, (sent, total) -> {
+                int pct = total <= 0 ? 0 : (int) Math.min(99, (sent * 100L) / total);
                 SwingUtilities.invokeLater(() -> {
                     progressBar.setValue(pct);
+                    progressListener.accept(pct);
                     progressBar.setString(pct + "%  (" + formatSize(sent) + " / " + formatSize(total) + ")");
                 });
             });
 
+            boolean logged = saveHistoryRecord(new Entry(targetFile.getName(), targetFile.length(), Direction.OUTGOING,
+                    switch (result) {
+                        case SAVED -> "Tamamlandı";
+                        case UNCONFIRMED -> "Onay alınamadı";
+                        case REJECTED -> "Karşı cihaz kaydedemedi";
+                        case SEND_FAILED -> "Gönderilemedi";
+                    }, System.currentTimeMillis(), null));
             SwingUtilities.invokeLater(() -> {
                 transferring = false;
                 chooseBtn.setEnabled(true);
                 removeFileBtn.setEnabled(true);
                 sendBtn.setEnabled(selectedFile != null);
-                progressBar.setVisible(false);
+                showProgress(false);
 
-                String time = LocalTime.now().format(TIME_FORMAT);
-                addHistoryRecord(new TransferRecord(
-                        targetFile.getName(),
-                        formatSize(targetFile.length()),
-                        "Gönderildi",
-                        ok ? "Tamamlandı" : "Başarısız",
-                        time,
-                        targetFile
-                ));
                 refreshHistory();
+                if (!logged) feedbackConsumer.accept("Aktarım geçmişi diske yazılamadı.");
             });
         });
     }
 
     private void refreshHistory() {
+        List<Entry> records;
+        try {
+            records = historyStore.snapshot();
+        } catch (java.io.IOException ex) {
+            System.err.println("Aktarım geçmişi okunamadı: " + ex.getMessage());
+            return;
+        }
         historyListPanel.removeAll();
-        if (records.isEmpty()) {
-            JLabel empty = new JLabel("Henüz dosya aktarımı yapılmadı.");
-            empty.setFont(Theme.FONT_BODY);
-            empty.setForeground(Theme.TEXT_MUTED);
-            empty.setBorder(new EmptyBorder(16, 4, 4, 4));
-            historyListPanel.add(empty);
-        } else {
-            for (TransferRecord rec : records) {
+        history.showRows(!records.isEmpty());
+        if (!records.isEmpty()) {
+            for (Entry rec : records) {
                 historyListPanel.add(buildRecordRow(rec));
                 historyListPanel.add(Box.createVerticalStrut(6));
             }
@@ -481,21 +485,21 @@ public class FilesView extends JPanel {
         historyListPanel.repaint();
     }
 
-    private JPanel buildRecordRow(TransferRecord rec) {
-        RoundedPanel row = new RoundedPanel(12, Theme.BG_CARD, Theme.BORDER, new BorderLayout(0, 6));
+    private JPanel buildRecordRow(Entry rec) {
+        RoundedPanel row = new RoundedPanel(16, Theme.BG_INPUT, null, new BorderLayout(0, 8));
         row.setBorder(new EmptyBorder(8, 12, 8, 12));
 
         JPanel topLine = new JPanel(new BorderLayout(10, 0));
         topLine.setOpaque(false);
 
-        boolean received = "Alındı".equals(rec.direction());
+        boolean received = rec.direction() == Direction.INCOMING;
         RoundedPanel badge = new RoundedPanel(
                 8,
                 received ? Theme.PHONE_BADGE_BG : Theme.DESKTOP_BADGE_BG,
                 null,
                 new FlowLayout(FlowLayout.LEFT, 8, 3)
         );
-        JLabel badgeText = new JLabel(rec.direction());
+        JLabel badgeText = new JLabel(received ? "Alındı" : "Giden");
         badgeText.setFont(Theme.FONT_SMALL);
         badgeText.setForeground(received ? Theme.PHONE_BADGE_FG : Theme.DESKTOP_BADGE_FG);
         badge.add(badgeText);
@@ -504,7 +508,7 @@ public class FilesView extends JPanel {
         westWrap.setOpaque(false);
         westWrap.add(badge);
 
-        String fullName = rec.fileName() + "  (" + rec.sizeText() + ")";
+        String fullName = rec.fileName() + "  (" + formatSize(rec.bytes()) + ")";
         JLabel nameLabel = new JLabel(fullName);
         nameLabel.putClientProperty("html.disable", Boolean.TRUE);
         nameLabel.setFont(Theme.FONT_BODY);
@@ -512,17 +516,18 @@ public class FilesView extends JPanel {
         nameLabel.setToolTipText(fullName);
         nameLabel.setMinimumSize(new Dimension(0, 0));
 
-        JLabel metaLabel = new JLabel(rec.status() + " • " + rec.time());
+        JLabel metaLabel = new JLabel(rec.status() + " • " + TIME_FORMAT.format(Instant.ofEpochMilli(rec.epochMs())));
         metaLabel.setFont(Theme.FONT_SMALL);
         metaLabel.setForeground("Tamamlandı".equals(rec.status()) ? Theme.SUCCESS : Theme.DANGER);
 
         topLine.add(westWrap, BorderLayout.WEST);
-        topLine.add(nameLabel, BorderLayout.CENTER);
+        row.add(nameLabel, BorderLayout.NORTH);
         topLine.add(metaLabel, BorderLayout.EAST);
 
         row.add(topLine, BorderLayout.CENTER);
 
-        if (received && rec.savedFile() != null && rec.savedFile().exists()) {
+        File receivedFile = rec.receivedPath() == null ? null : rec.receivedPath().toFile();
+        if (received && receivedFile != null && receivedFile.isFile()) {
             JPanel actionBar = new JPanel(new WrapLayout(FlowLayout.RIGHT, 6, 2));
             actionBar.setOpaque(false);
             int btnH = Math.max(24, Theme.scaled(24));
@@ -531,22 +536,27 @@ public class FilesView extends JPanel {
             StyledButton openFileBtn = new StyledButton("Aç", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.TEXT_PRIMARY, 8, Theme.FONT_SMALL, Theme.BORDER);
             openFileBtn.setMinHeight(btnH);
             openFileBtn.setMargin(btnIns);
-            openFileBtn.addActionListener(e -> openReceivedTarget(rec.savedFile(), false));
+            openFileBtn.addActionListener(e -> openReceivedTarget(receivedFile, false));
             actionBar.add(openFileBtn);
 
             StyledButton saveAsBtn = new StyledButton("Kaydet", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.SUCCESS, 8, Theme.FONT_SMALL, Theme.BORDER);
             saveAsBtn.setMinHeight(btnH);
             saveAsBtn.setMargin(btnIns);
-            saveAsBtn.addActionListener(e -> saveReceivedCopy(rec.savedFile()));
+            saveAsBtn.addActionListener(e -> saveReceivedCopy(receivedFile));
             actionBar.add(saveAsBtn);
 
             StyledButton folderBtn = new StyledButton("Klasör", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.ACCENT, 8, Theme.FONT_SMALL, Theme.BORDER);
             folderBtn.setMinHeight(btnH);
             folderBtn.setMargin(btnIns);
-            folderBtn.addActionListener(e -> openReceivedTarget(rec.savedFile(), true));
+            folderBtn.addActionListener(e -> openReceivedTarget(receivedFile, true));
             actionBar.add(folderBtn);
 
             row.add(actionBar, BorderLayout.SOUTH);
+        } else if (received && receivedFile != null) {
+            JLabel missing = new JLabel("Dosya artık bu konumda değil.");
+            missing.setFont(Theme.FONT_SMALL);
+            missing.setForeground(Theme.TEXT_MUTED);
+            row.add(missing, BorderLayout.SOUTH);
         }
         return row;
     }
@@ -560,7 +570,7 @@ public class FilesView extends JPanel {
     }
 
     public void handleIncomingEnd(String payload) {
-        incomingReceiver.handleEnd(payload);
+        incomingReceiver.handleEnd(payload, transport.fileReceiptSender());
     }
 
     public void cancelIncomingTransfers() {
@@ -610,15 +620,10 @@ public class FilesView extends JPanel {
             feedbackConsumer.accept("Kaynak dosya bulunamadı.");
             return;
         }
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Alınan Dosyayı Farklı Kaydet");
         Path parentDir = IncomingFileReceiver.resolveIncomingDir().getParent();
-        chooser.setSelectedFile(new File(parentDir != null ? parentDir.toFile() : source.getParentFile(), source.getName()));
-        if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
-            File dest = chooser.getSelectedFile();
-            if (dest == null) {
-                return;
-            }
+        File initial = new File(parentDir != null ? parentDir.toFile() : source.getParentFile(), source.getName());
+        File dest = chooseFile("Farklı kaydet", FileDialog.SAVE, initial);
+        if (dest != null) {
             transferExecutor.submit(() -> {
                 try {
                     if (dest.getParentFile() != null) {
@@ -685,18 +690,18 @@ public class FilesView extends JPanel {
 
             int w = getWidth();
             int h = getHeight();
-            RoundRectangle2D box = new RoundRectangle2D.Float(1f, 1f, w - 3f, h - 3f, 20f, 20f);
+            RoundRectangle2D box = new RoundRectangle2D.Float(1f, 1f, w - 3f, h - 3f, 36f, 36f);
 
             Color fill = dragActive
-                    ? new Color(59, 130, 246, 26)
-                    : (hovered ? new Color(36, 36, 42) : Theme.BG_INPUT);
+                    ? new Color(255, 171, 119, 26)
+                    : (hovered ? Theme.BG_CARD_ALT : Theme.BG_INPUT);
             g2.setColor(fill);
             g2.fill(box);
 
             // Kareli arka plan deseni
             Shape oldClip = g2.getClip();
             g2.clip(box);
-            g2.setColor(dragActive ? new Color(96, 165, 250, 28) : new Color(255, 255, 255, 11));
+            g2.setColor(dragActive ? new Color(255, 171, 119, 28) : new Color(255, 255, 255, 11));
             g2.setStroke(new BasicStroke(1f));
             for (int x = GRID_STEP; x < w; x += GRID_STEP) {
                 g2.drawLine(x, 0, x, h);
@@ -726,75 +731,4 @@ public class FilesView extends JPanel {
         }
     }
 
-    private static final class DropIconView extends JComponent {
-        private boolean dragActive = false;
-        private boolean hasFile = false;
-
-        DropIconView() {
-            setOpaque(false);
-        }
-
-        void setDragActive(boolean dragActive) {
-            this.dragActive = dragActive;
-            repaint();
-        }
-
-        void setHasFile(boolean hasFile) {
-            this.hasFile = hasFile;
-            repaint();
-        }
-
-        @Override
-        public Dimension getPreferredSize() {
-            int s = Theme.scaled(32);
-            return new Dimension(s, s);
-        }
-
-        @Override
-        public Dimension getMinimumSize() {
-            return getPreferredSize();
-        }
-
-        @Override
-        public Dimension getMaximumSize() {
-            return getPreferredSize();
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            int cx = getWidth() / 2;
-            int cy = getHeight() / 2;
-            Color iconColor = dragActive || hasFile ? Theme.ACCENT : Theme.TEXT_SECONDARY;
-            if (hasFile && !dragActive) {
-                iconColor = Theme.SUCCESS;
-            }
-            g2.setColor(iconColor);
-            g2.setStroke(new BasicStroke(1.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            float sc = Math.min(getWidth(), getHeight()) / 32f;
-            g2.translate(cx, cy);
-            g2.scale(sc, sc);
-            if (hasFile) {
-                Path2D doc = new Path2D.Float();
-                doc.moveTo(-8, -11);
-                doc.lineTo(3, -11);
-                doc.lineTo(9, -5);
-                doc.lineTo(9, 11);
-                doc.lineTo(-8, 11);
-                doc.closePath();
-                g2.draw(doc);
-                g2.drawLine(3, -11, 3, -5);
-                g2.drawLine(3, -5, 9, -5);
-                g2.drawLine(-3, 2, 0, 5);
-                g2.drawLine(0, 5, 5, -1);
-            } else {
-                g2.drawRoundRect(-12, -10, 24, 20, 6, 6);
-                g2.drawLine(0, 5, 0, -5);
-                g2.drawLine(-4, -1, 0, -5);
-                g2.drawLine(4, -1, 0, -5);
-            }
-            g2.dispose();
-        }
-    }
 }

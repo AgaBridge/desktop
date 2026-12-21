@@ -8,6 +8,8 @@ import agabridge.protocol.PairingPayload;
 import agabridge.protocol.ProtocolConstants;
 import agabridge.protocol.SessionCrypto;
 import agabridge.protocol.SyncMessage;
+import agabridge.protocol.FileReceipts;
+import agabridge.protocol.FileReceipts.Result;
 import agabridge.protocol.SyncMessage.Type;
 import agabridge.service.PairingStore.StoredPairing;
 import java.io.BufferedInputStream;
@@ -90,7 +92,9 @@ public class LanSyncTransport implements SyncTransport {
     private DatagramSocket discoverySocket;
     private ExecutorService acceptExecutor;
     private ScheduledExecutorService maintenanceExecutor;
+    private final FileReceipts fileReceipts = new FileReceipts();
     private Socket activeClientSocket;
+    private int phoneBatteryPercent = -1;
     private volatile PrintWriter activeClientWriter;
     private SessionCrypto activeClientCrypto;
     private int failedAuthAttempts = 0;
@@ -353,69 +357,83 @@ public class LanSyncTransport implements SyncTransport {
     }
 
     @Override
-    public boolean sendFile(File file, BiConsumer<Long, Long> progressCallback) {
+    public Result sendFile(File file, BiConsumer<Long, Long> progressCallback) {
         if (file == null || !file.isFile() || !file.canRead()) {
             notifyStatus("Dosya okunamadı.");
-            return false;
+            return Result.SEND_FAILED;
         }
-        String token;
-        String senderName;
-        String peerName;
-        synchronized (this) {
-            if (!state.connected() || activeClientWriter == null) {
-                notifyStatus("Dosya göndermek için önce telefona bağlanın.");
-                return false;
-            }
-            token = state.pairingPayload().token();
-            senderName = settings.deviceName();
-            peerName = state.connectedDeviceName();
-        }
-
         String fileId = UUID.randomUUID().toString();
-        String safeName = file.getName().replace("|", "_");
-        long totalBytes = file.length();
-
-        notifyStatus(safeName + " gönderiliyor...");
-        if (!sendRawMessage(SyncMessage.create(Type.FILE_START, senderName, token, fileId + "|" + safeName + "|" + totalBytes))) {
-            handleClientDisconnected();
-            return false;
-        }
-
-        byte[] buffer = new byte[49_152];
-        long sentBytes = 0;
-        Base64.Encoder encoder = Base64.getEncoder();
-
-        try (BufferedInputStream in = new BufferedInputStream(new FileInputStream(file))) {
-            int read;
-            while ((read = in.read(buffer)) != -1) {
-                if (!state.connected() || activeClientWriter == null) {
-                    return false;
-                }
-                byte[] slice = (read == buffer.length) ? buffer : Arrays.copyOf(buffer, read);
-                String b64 = encoder.encodeToString(slice);
-                if (!sendRawMessage(SyncMessage.create(Type.FILE_CHUNK, senderName, token, fileId + "|" + b64))) {
-                    handleClientDisconnected();
-                    return false;
-                }
-                sentBytes += read;
-                if (progressCallback != null) {
-                    progressCallback.accept(sentBytes, totalBytes);
-                }
+        Socket peer;
+        String token;
+        String sender;
+        java.util.concurrent.CompletableFuture<Result> receipt;
+        synchronized (this) {
+            if (!state.connected() || activeClientSocket == null) {
+                notifyStatus("Dosya göndermek için önce telefona bağlanın.");
+                return Result.SEND_FAILED;
             }
-        } catch (IOException ex) {
-            notifyStatus("Dosya okuma hatası: " + ex.getMessage());
-            return false;
+            peer = activeClientSocket;
+            token = state.pairingPayload().token();
+            sender = settings.deviceName();
+            receipt = fileReceipts.track(fileId);
         }
+        String name = file.getName().replace("|", "_");
+        long totalBytes = file.length();
+        try {
+            notifyStatus(name + " gönderiliyor...");
+            if (!sendFileMessage(peer, Type.FILE_START, sender, token, fileId + "|" + name + "|" + totalBytes)) {
+                return Result.SEND_FAILED;
+            }
+            byte[] buffer = new byte[49_152];
+            long sent = 0;
+            try (BufferedInputStream in = new BufferedInputStream(new FileInputStream(file))) {
+                int count;
+                while ((count = in.read(buffer)) != -1) {
+                    byte[] chunk = count == buffer.length ? buffer : Arrays.copyOf(buffer, count);
+                    if (!sendFileMessage(peer, Type.FILE_CHUNK, sender, token,
+                            fileId + "|" + Base64.getEncoder().encodeToString(chunk))) {
+                        return Result.SEND_FAILED;
+                    }
+                    sent += count;
+                    if (progressCallback != null) progressCallback.accept(sent, totalBytes);
+                }
+            } catch (IOException ex) {
+                notifyStatus("Dosya okuma hatası: " + ex.getMessage());
+                return Result.SEND_FAILED;
+            }
+            if (!sendFileMessage(peer, Type.FILE_END, sender, token, fileId)) {
+                return Result.SEND_FAILED;
+            }
+            notifyStatus("Karşı cihazdan kayıt onayı bekleniyor: " + name);
+            Result result = fileReceipts.await(receipt);
+            notifyStatus(switch (result) {
+                case SAVED -> name + " karşı cihazda kaydedildi.";
+                case REJECTED -> name + " karşı cihazda kaydedilemedi.";
+                case UNCONFIRMED -> name + " için kayıt onayı alınamadı.";
+                case SEND_FAILED -> name + " gönderilemedi.";
+            });
+            return result;
+        } finally {
+            fileReceipts.forget(fileId, receipt);
+        }
+    }
 
-        if (!sendRawMessage(SyncMessage.create(Type.FILE_END, senderName, token, fileId))) {
-            handleClientDisconnected();
-            return false;
-        }
-        if (progressCallback != null) {
-            progressCallback.accept(totalBytes, totalBytes);
-        }
-        notifyStatus(safeName + " -> " + peerName + " cihazına gönderildi.");
-        return true;
+    private synchronized boolean sendFileMessage(Socket peer, Type type, String sender, String token, String payload) {
+        if (activeClientSocket != peer || !state.connected()) return false;
+        if (sendRawMessage(SyncMessage.create(type, sender, token, payload))) return true;
+        handleClientDisconnected();
+        return false;
+    }
+
+    @Override
+    public synchronized BiConsumer<String, Boolean> fileReceiptSender() {
+        Socket peer = activeClientSocket;
+        String sender = settings.deviceName();
+        String token = state.pairingPayload().token();
+        return (fileId, saved) -> {
+            if (peer != null) sendFileMessage(peer, Type.FILE_RESULT, sender, token,
+                    FileReceipts.payload(fileId, saved));
+        };
     }
 
     @Override
@@ -602,6 +620,11 @@ public class LanSyncTransport implements SyncTransport {
     @Override
     public synchronized ConnectionState getState() {
         return state;
+    }
+
+    @Override
+    public synchronized int getPhoneBatteryPercent() {
+        return phoneBatteryPercent;
     }
 
     public synchronized int getBoundPort() {
@@ -998,6 +1021,7 @@ public class LanSyncTransport implements SyncTransport {
                 authLockoutUntilMs = 0L;
                 closeActiveClient();
                 activeClientSocket = socket;
+                phoneBatteryPercent = -1;
                 synchronized (writeLock) {
                     activeClientWriter = writer;
                     activeClientCrypto = crypto;
@@ -1050,6 +1074,26 @@ public class LanSyncTransport implements SyncTransport {
         }
 
         switch (msg.type()) {
+            case FILE_RESULT -> {
+                synchronized (this) {
+                    if (client == activeClientSocket) fileReceipts.receive(msg.payload());
+                }
+            }
+            case BATTERY_STATE -> {
+                String payload = msg.payload();
+                if (!payload.matches("0|[1-9][0-9]?|100")) {
+                    return true;
+                }
+                synchronized (this) {
+                    if (activeClientSocket != client || !state.connected()) {
+                        return true;
+                    }
+                    phoneBatteryPercent = Integer.parseInt(payload);
+                }
+                for (Listener listener : listeners) {
+                    listener.onMessageReceived(msg);
+                }
+            }
             case CLIP_TEXT, FILE_START, FILE_CHUNK, FILE_END, MOUSE_EVENT, KEY_EVENT, GAMEPAD_EVENT, NOTIFICATION, MEDIA_STATE, MEDIA_COMMAND, SCREEN_CONTROL, PONG -> {
                 for (Listener listener : listeners) {
                     listener.onMessageReceived(msg);
@@ -1225,6 +1269,8 @@ public class LanSyncTransport implements SyncTransport {
     }
 
     private void closeActiveClient() {
+        fileReceipts.connectionClosed();
+        phoneBatteryPercent = -1;
         usedVideoStreamNonces.clear();
         synchronized (writeLock) {
             activeClientWriter = null;

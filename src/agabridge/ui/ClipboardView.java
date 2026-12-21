@@ -3,7 +3,6 @@ package agabridge.ui;
 import agabridge.model.ClipboardItem;
 import agabridge.model.ClipboardItem.Source;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -13,8 +12,6 @@ import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
@@ -38,7 +35,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
 /**
- * Panolar ekrani: arama, filtreleme ve pano gecmisi yonetimi.
+ * Pano düzenleyicisi ve aranabilir geçmiş.
  */
 public class ClipboardView extends JPanel {
     private static final String FILTER_ALL = "ALL";
@@ -58,11 +55,7 @@ public class ClipboardView extends JPanel {
     private JTextArea composeArea;
     private JPanel listPanel;
     private JLabel countLabel;
-    private JPanel controlsPanel;
-    private JPanel filterWrap;
-    private JPanel rightControlsPanel;
-    private JLabel composeHintLabel;
-    private boolean controlsStacked = false;
+    private Karo.History history;
 
     public ClipboardView(
             Consumer<String> onSendDesktopText,
@@ -79,54 +72,10 @@ public class ClipboardView extends JPanel {
 
         setOpaque(false);
         setLayout(new BorderLayout(0, 14));
-        setBorder(new EmptyBorder(20, 24, 18, 24));
-
-        add(buildComposeCard(), BorderLayout.NORTH);
-        add(buildHistorySection(), BorderLayout.CENTER);
-
-        addComponentListener(new ComponentAdapter() {
-            @Override
-            public void componentResized(ComponentEvent e) {
-                applyResponsiveLayout();
-            }
-
-            @Override
-            public void componentShown(ComponentEvent e) {
-                applyResponsiveLayout();
-            }
-        });
-    }
-
-    private void applyResponsiveLayout() {
-        int hostW = getWidth();
-        if (hostW <= 0) {
-            return;
-        }
-        float scale = Math.max(0.85f, Theme.getScale());
-        int contentW = Math.max(240, hostW - 48);
-
-        if (composeHintLabel != null) {
-            composeHintLabel.setVisible(contentW >= Math.round(470 * scale));
-        }
-        if (controlsPanel != null && filterWrap != null && rightControlsPanel != null) {
-            boolean wantStack = contentW < Math.round(590 * scale);
-            if (wantStack != controlsStacked) {
-                controlsStacked = wantStack;
-                controlsPanel.removeAll();
-                if (controlsStacked) {
-                    controlsPanel.setLayout(new BorderLayout(0, 8));
-                    controlsPanel.add(filterWrap, BorderLayout.NORTH);
-                    controlsPanel.add(rightControlsPanel, BorderLayout.SOUTH);
-                } else {
-                    controlsPanel.setLayout(new BorderLayout(10, 0));
-                    controlsPanel.add(filterWrap, BorderLayout.WEST);
-                    controlsPanel.add(rightControlsPanel, BorderLayout.CENTER);
-                }
-                controlsPanel.revalidate();
-            }
-        }
-        revalidate();
-        repaint();
+        setBorder(new EmptyBorder(4, 22, 20, 22));
+        JPanel editor = Karo.stack(Karo.hero("Pano", "Bilgisayardan telefona", "clip"), buildComposeCard());
+        add(Karo.columns(editor, buildHistorySection(), .40, 814));
+        renderItems(List.of());
     }
 
     private void sendComposeText() {
@@ -141,14 +90,14 @@ public class ClipboardView extends JPanel {
         RoundedPanel card = new RoundedPanel(20, Theme.BG_CARD, Theme.BORDER, new BorderLayout(0, 10));
         card.setBorder(new EmptyBorder(14, 18, 14, 18));
 
-        JLabel title = new JLabel("Telefona Metin Gönder");
+        JLabel title = new JLabel("Yeni metin");
         title.setFont(Theme.FONT_SECTION);
         title.setForeground(Theme.TEXT_PRIMARY);
 
         RoundedPanel inputWrap = new RoundedPanel(14, Theme.BG_INPUT, Theme.BORDER, new BorderLayout());
-        inputWrap.setBorder(new EmptyBorder(6, 10, 6, 10));
+        inputWrap.setBorder(new EmptyBorder(14, 14, 14, 14));
 
-        composeArea = new JTextArea(2, 20) {
+        composeArea = new JTextArea(6, 18) {
             @Override
             protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
@@ -158,7 +107,7 @@ public class ClipboardView extends JPanel {
                     g2.setFont(getFont());
                     g2.setColor(Theme.TEXT_MUTED);
                     FontMetrics fm = g2.getFontMetrics();
-                    g2.drawString("Telefona göndermek istediğiniz metni yazın...", 2, fm.getAscent() + 1);
+                    g2.drawString("Metin yaz veya yapıştır…", 2, fm.getAscent() + 1);
                     g2.dispose();
                 }
             }
@@ -168,7 +117,7 @@ public class ClipboardView extends JPanel {
         composeArea.setOpaque(false);
         composeArea.setForeground(Theme.TEXT_PRIMARY);
         composeArea.setCaretColor(Theme.TEXT_PRIMARY);
-        composeArea.setFont(Theme.FONT_BODY);
+        composeArea.setFont(Theme.uiFont(java.awt.Font.PLAIN, 15));
         composeArea.setBorder(BorderFactory.createEmptyBorder());
         composeArea.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.CTRL_DOWN_MASK), "sendClipboard");
         composeArea.getActionMap().put("sendClipboard", new AbstractAction() {
@@ -184,42 +133,30 @@ public class ClipboardView extends JPanel {
         ModernScrollBarUI.styleScrollPane(scroll, false);
         inputWrap.add(scroll, BorderLayout.CENTER);
 
-        JPanel southBar = new JPanel(new BorderLayout(8, 0));
-        southBar.setOpaque(false);
-
-        composeHintLabel = new JLabel("İpucu: Ctrl+Enter ile hızlı gönder");
-        composeHintLabel.setFont(Theme.FONT_SMALL);
-        composeHintLabel.setForeground(Theme.TEXT_MUTED);
-        composeHintLabel.setMinimumSize(new Dimension(0, 0));
-
-        JPanel actions = new JPanel(new WrapLayout(FlowLayout.RIGHT, 8, 2));
-        actions.setOpaque(false);
-
-        StyledButton pullBtn = new StyledButton("Sistem Panosunu Çek", Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
+        JPanel actions = Karo.panel(new java.awt.GridLayout(1, 2, 8, 0));
+        StyledButton pullBtn = new StyledButton("Panodan al", Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
         pullBtn.addActionListener(e -> onPullSystemClipboard.accept(composeArea));
 
-        StyledButton sendBtn = new StyledButton("Telefona Gönder", Theme.ACCENT, Theme.ACCENT_HOVER, Color.WHITE, 10, Theme.FONT_SMALL);
+        StyledButton sendBtn = new StyledButton("Gönder", Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG, 10, Theme.FONT_SMALL);
         sendBtn.addActionListener(e -> sendComposeText());
 
         actions.add(pullBtn);
         actions.add(sendBtn);
 
-        southBar.add(composeHintLabel, BorderLayout.CENTER);
-        southBar.add(actions, BorderLayout.EAST);
+        sendBtn.setToolTipText("Telefona gönder  ·  Ctrl+Enter");
+        JPanel heading = Karo.panel(new BorderLayout());
+        heading.add(title);
+        heading.add(Karo.label("Ctrl + Enter", Theme.FONT_SMALL, Theme.TEXT_MUTED), BorderLayout.EAST);
 
-        card.add(title, BorderLayout.NORTH);
+        card.add(heading, BorderLayout.NORTH);
         card.add(inputWrap, BorderLayout.CENTER);
-        card.add(southBar, BorderLayout.SOUTH);
+        card.add(actions, BorderLayout.SOUTH);
         return card;
     }
 
     private JPanel buildHistorySection() {
-        JPanel section = new JPanel(new BorderLayout(0, 12));
-        section.setOpaque(false);
-
-        controlsPanel = new JPanel(new BorderLayout(10, 0));
-        controlsPanel.setOpaque(false);
-
+        JPanel section = Karo.card(new BorderLayout(0, 16));
+        JPanel controlsPanel = Karo.panel(new BorderLayout(0, 14));
         SegmentedControl filterControl = new SegmentedControl(
                 List.of("Tümü", "Masaüstü", "Telefon"),
                 index -> {
@@ -232,14 +169,7 @@ public class ClipboardView extends JPanel {
                 }
         );
 
-        filterWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        filterWrap.setOpaque(false);
-        filterWrap.add(filterControl);
-
-        rightControlsPanel = new JPanel(new BorderLayout(8, 0));
-        rightControlsPanel.setOpaque(false);
-        rightControlsPanel.setMinimumSize(new Dimension(0, 0));
-
+        JPanel rightControlsPanel = Karo.panel(new BorderLayout(8, 0));
         RoundedPanel searchWrap = new RoundedPanel(12, Theme.BG_INPUT, Theme.BORDER, new BorderLayout(6, 0));
         searchWrap.setBorder(new EmptyBorder(5, 10, 5, 8));
         searchWrap.setMinimumSize(new Dimension(110, 28));
@@ -320,35 +250,30 @@ public class ClipboardView extends JPanel {
         countLabel.setFont(Theme.FONT_SMALL);
         countLabel.setForeground(Theme.TEXT_MUTED);
 
-        StyledButton clearBtn = new StyledButton("Temizle", Theme.BG_CARD, Theme.DANGER, Theme.TEXT_SECONDARY, 10, Theme.FONT_SMALL, Theme.BORDER);
+        StyledButton clearBtn = new StyledButton("Temizle", Theme.BG_CARD, Theme.DANGER_HOVER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
         clearBtn.addActionListener(e -> onClearAll.run());
 
-        metaActions.add(countLabel);
+
         metaActions.add(clearBtn);
 
         rightControlsPanel.add(searchWrap, BorderLayout.CENTER);
         rightControlsPanel.add(metaActions, BorderLayout.EAST);
 
-        controlsPanel.add(filterWrap, BorderLayout.WEST);
+        JPanel heading = Karo.panel(new BorderLayout());
+        heading.add(Karo.label("Pano geçmişi", Theme.FONT_SECTION, Theme.TEXT_PRIMARY));
+        heading.add(countLabel, BorderLayout.EAST);
+        controlsPanel.add(heading, BorderLayout.NORTH);
         controlsPanel.add(rightControlsPanel, BorderLayout.CENTER);
+        controlsPanel.add(filterControl, BorderLayout.SOUTH);
 
         listPanel = new JPanel();
         listPanel.setOpaque(false);
         listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
         listPanel.setBorder(new EmptyBorder(0, 0, 4, 4));
 
-        ScrollablePanel listWrap = new ScrollablePanel(new BorderLayout());
-        listWrap.setOpaque(true);
-        listWrap.setBackground(Theme.BG_WORKSPACE);
-        listWrap.add(listPanel, BorderLayout.NORTH);
-
-        JScrollPane scroll = new JScrollPane(listWrap);
-        scroll.setOpaque(false);
-        scroll.getViewport().setBackground(Theme.BG_WORKSPACE);
-        ModernScrollBarUI.styleScrollPane(scroll, false);
-
+        history = new Karo.History(listPanel, "clip", "Görüntülenecek metin yok", "Kopyalanan metinler burada görünür.");
         section.add(controlsPanel, BorderLayout.NORTH);
-        section.add(scroll, BorderLayout.CENTER);
+        section.add(history, BorderLayout.CENTER);
         return section;
     }
 
@@ -370,14 +295,7 @@ public class ClipboardView extends JPanel {
 
         countLabel.setText(shownCount + " öğe");
 
-        if (shownCount == 0) {
-            JLabel empty = new JLabel("Gösterilecek pano öğesi bulunamadı.");
-            empty.setFont(Theme.FONT_BODY);
-            empty.setForeground(Theme.TEXT_MUTED);
-            empty.setBorder(new EmptyBorder(24, 6, 6, 6));
-            listPanel.add(empty);
-        }
-
+        history.showRows(shownCount > 0);
         listPanel.revalidate();
         listPanel.repaint();
     }
@@ -393,8 +311,8 @@ public class ClipboardView extends JPanel {
     }
 
     private JPanel buildItemCard(ClipboardItem item, int index) {
-        RoundedPanel row = new RoundedPanel(12, Theme.BG_CARD, Theme.BORDER, new BorderLayout(10, 0));
-        row.setBorder(new EmptyBorder(6, 10, 6, 8));
+        RoundedPanel row = new RoundedPanel(16, Theme.BG_INPUT, null, new BorderLayout(10, 8));
+        row.setBorder(new EmptyBorder(12, 14, 12, 10));
         row.putClientProperty("html.disable", Boolean.TRUE);
 
         boolean fromPhone = item.source() == Source.PHONE;
@@ -454,12 +372,12 @@ public class ClipboardView extends JPanel {
         Insets copyIns = new Insets(Theme.scaled(3), Theme.scaled(10), Theme.scaled(3), Theme.scaled(10));
         Insets delIns = new Insets(Theme.scaled(3), Theme.scaled(8), Theme.scaled(3), Theme.scaled(8));
 
-        StyledButton copyBtn = new StyledButton("Kopyala", Theme.BG_CARD_ALT, Theme.ACCENT, Theme.TEXT_PRIMARY, 8, Theme.FONT_SMALL, Theme.BORDER);
+        StyledButton copyBtn = new StyledButton("Kopyala", Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY, 8, Theme.FONT_SMALL, Theme.BORDER);
         copyBtn.setMargin(copyIns);
         copyBtn.setMinHeight(btnH);
         copyBtn.addActionListener(e -> onCopyItem.accept(item.content()));
 
-        StyledButton deleteBtn = new StyledButton("Sil", Theme.BG_CARD_ALT, Theme.DANGER, Theme.TEXT_SECONDARY, 8, Theme.FONT_SMALL, Theme.BORDER);
+        StyledButton deleteBtn = new StyledButton("Sil", Theme.BG_CARD_ALT, Theme.DANGER_HOVER, Theme.TEXT_PRIMARY, 8, Theme.FONT_SMALL, Theme.BORDER);
         deleteBtn.setMargin(delIns);
         deleteBtn.setMinHeight(btnH);
         deleteBtn.addActionListener(e -> onDeleteItem.accept(index));
@@ -469,7 +387,7 @@ public class ClipboardView extends JPanel {
         rightGroup.add(deleteBtn);
 
         row.add(westWrap, BorderLayout.WEST);
-        row.add(contentLabel, BorderLayout.CENTER);
+        row.add(contentLabel, BorderLayout.NORTH);
         row.add(rightGroup, BorderLayout.EAST);
         return row;
     }

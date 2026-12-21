@@ -98,7 +98,7 @@ public class ToggleSwitch extends JComponent {
         int w = getWidth();
         int h = getHeight();
 
-        Color trackColor = blend(Theme.BG_CARD_ALT, Theme.ACCENT, thumbProgress);
+        Color trackColor = blend(Theme.SCROLL_THUMB, Theme.ACCENT, thumbProgress);
         g2.setColor(trackColor);
         g2.fillRoundRect(0, 0, w, h, h, h);
 
@@ -108,7 +108,7 @@ public class ToggleSwitch extends JComponent {
         int maxX = w - knobSize - inset;
         int knobX = Math.round(minX + (maxX - minX) * thumbProgress);
 
-        g2.setColor(Theme.TEXT_PRIMARY);
+        g2.setColor(blend(Theme.TEXT_PRIMARY, Theme.PILL_ACTIVE_FG, thumbProgress));
         g2.fillOval(knobX, inset, knobSize, knobSize);
 
         g2.dispose();

@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'agabridge'
-version = '0.1.0'
+version = '0.1.1'
 
 repositories {
     mavenCentral()
@@ -113,4 +113,6 @@ tasks.register('verifyCore', JavaExec) {
 
 tasks.named('test') {
     dependsOn 'verifyCore'
+    // verifyCore runs this main-based suite with assertions, outside JUnit discovery.
+    exclude 'agabridge/CoreVerificationTest*.class'
 }

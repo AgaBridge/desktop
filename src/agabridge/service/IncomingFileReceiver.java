@@ -179,6 +179,10 @@ public final class IncomingFileReceiver {
     }
 
     public void handleEnd(String payload) {
+        handleEnd(payload, (id, saved) -> {});
+    }
+
+    public void handleEnd(String payload, java.util.function.BiConsumer<String, Boolean> receipt) {
         String fileId = payload == null ? "" : payload.trim();
         if (fileId.isEmpty()) {
             return;
@@ -186,17 +190,22 @@ public final class IncomingFileReceiver {
         submitTask(() -> {
             IncomingSession session = incomingSessions.remove(fileId);
             if (session == null) {
+                receipt.accept(fileId, false);
                 return;
             }
-            boolean ok = true;
-            try {
-                session.outputStream.flush();
-                session.outputStream.close();
+            boolean ok = false;
+            try (var stream = session.outputStream) {
+                if (session.totalBytes > 0 && session.receivedBytes != session.totalBytes) {
+                    throw new IOException("Dosya beklenen boyutta alınamadı.");
+                }
+                stream.flush();
+                ok = true;
             } catch (IOException ex) {
                 ok = false;
+                deleteQuietly(session.destPath);
             }
-            long size = session.receivedBytes > 0 ? session.receivedBytes : session.totalBytes;
-            listener.onTransferCompleted(session.fileName, size, session.destPath, ok);
+            receipt.accept(fileId, ok);
+            listener.onTransferCompleted(session.fileName, session.receivedBytes, session.destPath, ok);
         });
     }
 

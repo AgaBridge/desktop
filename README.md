@@ -96,22 +96,29 @@ AgaBridge tüm cihazlar arası iletişimi harici kriptografi kütüphanesi gerek
 | Ayarlar | `~/.agabridge/settings.properties` | Uygulama ve bağlantı tercihleri |
 | Eşleştirme | `~/.agabridge/pairing.properties` | Eşleştirme kodu, kalıcı token ve son cihaz |
 | Pano Geçmişi | `~/.agabridge/history.jsonl` | Kronolojik ve çevrimdışı pano kaydı |
+| Dosya Aktarım Geçmişi | `~/.agabridge/transfers.properties` | Masaüstünde yerel son 100 aktarımın adı, yönü, durumu ve zamanı; dosya içeriği saklanmaz. |
 | Örnek Koordinasyonu | `~/.agabridge/instance.info` | Tek-örnek (single-instance) kilit ve devralma bilgisi |
 
 ---
 
 ## Masaüstü Arayüzü ve Sayfalar
 
-Özel çizimli koyu minimal (Bento) arayüz, sol gezinme çubuğu üzerinden 8 ana görünüme ayrılır:
+Karo 2.0 ana sayfasındaki kartlardan veya sağ üstteki dört kareli menüden (**Ctrl+B**) sekiz ekrana ulaşabilirsin. **Ctrl+1** ile **Ctrl+8** arasındaki kısayollar aşağıdaki sırayı izler. Sol üstteki AgaBridge simgesi ana sayfayı açar.
 
-- **Ana Merkez (`HomeView`):** Bağlantı durumu, QR kod ve 6 haneli eşleştirme kodu, Bluetooth/LAN bilgileri ve hızlı özet kartları.
-- **Panolar (`ClipboardView`):** Çift yönlü pano geçmişi, arama, tek tıkla kopyalama ve yeniden gönderim.
+- **Ana sayfa (`HomeView`):** Bağlantı durumu, QR kod ve 6 haneli eşleştirme kodu, Bluetooth ve Wi-Fi bilgileri. Telefon bağlıyken cihaz veya Medya kartı kontrol merkezini açar.
+- **Pano (`ClipboardView`):** Çift yönlü pano geçmişi, arama, kopyalama ve metin gönderimi.
 - **Dosyalar (`FilesView`):** Sürükle-bırak dosya gönderme ve gelen dosya listesi.
 - **Bildirimler (`NotificationsView`):** Telefondan gelen bildirim ve arama geçmişi.
 - **Ekran Yansıtma (`ScreenMirrorView`):** Canlı H.264 telefon ekranı, kalite/FPS kontrolleri ve fare/klavye etkileşimi.
 - **Uzak Fare (`RemoteMouseView`):** Uzak fare/klavye izni, sürücü durumu, hassasiyet, kaydırma ve klavye düzeni ayarları.
 - **Oyun Kolu (`RemoteGamepadView`):** Oyun kolu izni, sürücü modu seçimi (Otomatik, ViGEm/uinput, vJoy, Klavye & Fare), ölü bölge ve canlı kontrolcü önizlemesi.
-- **Ayarlar (`SettingsView`):** Cihaz adı, port, arka plan servisi kurulumu, başlangıç seçenekleri, görünüm ölçeği (`UiZoom`) ve genel tercihler.
+- **Ayarlar (`SettingsView`):** Cihaz adı, port, arka plan servisi kurulumu, başlangıç seçenekleri ve genel tercihler.
+
+Ayarlar ekranındaki vurgu rengi seçimi hemen uygulanır ve `~/.agabridge/accent` içinde saklanır. Ana sayfa, aktarım ilerlemesini ve Bildirimler ekranı son açıldığından beri gelen telefon bildirimlerinin sayısını gösterir. Medya kartındaki dalgalar oynatma durumuna göre hareket eder. Karttaki düğme oynatmayı başlatır veya duraklatır.
+
+Android’deki AgaBridge, pil yüzdesini mevcut bağlantı üzerinden doğrudan masaüstüne gönderir. Windows ve Linux’ta ana sayfadaki bağlı cihaz kartında görünür; ek uygulama veya ikinci bir eşleştirme gerekmez. Eski Android sürümleri pil verisi göndermediğinde yüzde gizlenir.
+
+Dosya aktarımı, alıcı dosyayı kaydettiğini bildirdiğinde **Tamamlandı** olur. Eski karşı sürüm onay göndermiyorsa dosya ulaşmış olabilir, ancak gönderici **Onay alınamadı** gösterir. Telefonun aldığı dosya önce AgaBridge’e kaydedilir; İndirilenler klasörüne taşımak için telefondaki **İndir** düğmesi kullanılır.
 
 Ayrıca pencere içinde **`Ctrl+K`** ile açılan hızlı **Komut Paleti** (`CommandPaletteDialog`), dinamik arayüz yakınlaştırma (`UiZoom`), özel pencere başlık çubuğu ve sistem tepsisi entegrasyonu (`TrayBridge` — KDE Plasma / Linux üzerinde `PySide6` tabanlı native StatusNotifierItem `scripts/tray_helper.py`, diğer ortamlarda AWT `SystemTray`) bulunur.
 
@@ -200,8 +207,8 @@ Depoda dağıtım paketleri üretmek için hazır betikler bulunur (`jpackage` /
 | --- | --- | --- |
 | Linux AppImage | `./scripts/build-appimage.sh` | Taşınabilir `AgaBridge` AppImage paketi |
 | Linux RPM (Fedora vb.) | `./scripts/build-rpm.sh` | `rpmbuild` + `jpackage` ile `.rpm` paketi |
-| Windows Kurulum (Windows'ta) | `scripts\build-windows-setup.bat` | `jpackage` (gömülü Java 25) + Inno Setup (`AgaBridge-Setup-0.1.0.exe`) |
-| Windows Kurulum (Linux'tan çapraz) | `./scripts/build-windows-installer.sh` | `makensis` + NSIS (`AgaBridge-Lite-Setup-0.1.0.exe`, harici Java 25 gerektirir) |
+| Windows Kurulum (Windows'ta) | `scripts\build-windows-setup.bat` | `jpackage` (gömülü Java 25) + Inno Setup (`AgaBridge-Setup-0.1.1.exe`) |
+| Windows Kurulum (Linux'tan çapraz) | `./scripts/build-windows-installer.sh` | `makensis` + NSIS (`AgaBridge-Lite-Setup-0.1.1.exe`, harici Java 25 gerektirir) |
 | Dağıtım Klasörü | `./gradlew installDist` | `build/install/AgaBridge/` altında çalışmaya hazır paket |
 
 ---

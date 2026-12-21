@@ -1,7 +1,6 @@
 package agabridge.ui;
 
 import java.awt.BasicStroke;
-import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
@@ -124,10 +123,10 @@ public class SegmentedControl extends JComponent {
         int pad = 4;
 
         g2.setColor(Theme.BG_INPUT);
-        g2.fillRoundRect(0, 0, w - 1, h - 1, 14, 14);
+        g2.fillRoundRect(0, 0, w - 1, h - 1, h, h);
         g2.setColor(Theme.BORDER);
         g2.setStroke(new BasicStroke(1f));
-        g2.drawRoundRect(0, 0, w - 1, h - 1, 14, 14);
+        g2.drawRoundRect(0, 0, w - 1, h - 1, h, h);
 
         int count = items.size();
         if (count == 0) {
@@ -141,7 +140,7 @@ public class SegmentedControl extends JComponent {
         int pillH = h - pad * 2;
 
         g2.setColor(Theme.PILL_ACTIVE_BG);
-        g2.fillRoundRect(pillX, pad, pillW, pillH, 10, 10);
+        g2.fillRoundRect(pillX, pad, pillW, pillH, pillH, pillH);
 
         g2.setFont(getFont());
         FontMetrics fm = g2.getFontMetrics();

@@ -7,8 +7,6 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Insets;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.Collections;
@@ -19,7 +17,6 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.border.EmptyBorder;
 
 /**
@@ -36,10 +33,7 @@ public class NotificationsView extends JPanel {
 
     private List<NotificationItem> latestSnapshot = Collections.emptyList();
     private String activeFilter = FILTER_ALL;
-    private JPanel headerPanel;
-    private JPanel titlesPanel;
-    private JPanel rightControlsPanel;
-    private boolean headerStacked = false;
+    private Karo.History history;
     private JPanel listPanel;
     private JLabel countLabel;
 
@@ -54,126 +48,47 @@ public class NotificationsView extends JPanel {
 
         setOpaque(false);
         setLayout(new BorderLayout(0, 14));
-        setBorder(new EmptyBorder(20, 24, 18, 24));
-
-        add(buildHeader(), BorderLayout.NORTH);
-        add(buildListSection(), BorderLayout.CENTER);
-
-        addComponentListener(new ComponentAdapter() {
-            @Override
-            public void componentResized(ComponentEvent e) {
-                applyResponsiveLayout();
-            }
-
-            @Override
-            public void componentShown(ComponentEvent e) {
-                applyResponsiveLayout();
-            }
-        });
-    }
-
-    private void applyResponsiveLayout() {
-        int hostW = getWidth();
-        if (hostW <= 0 || headerPanel == null || titlesPanel == null || rightControlsPanel == null) {
-            return;
-        }
-        float scale = Math.max(0.85f, Theme.getScale());
-        int contentW = Math.max(240, hostW - 48);
-        boolean wantStack = contentW < Math.round(590 * scale);
-        if (wantStack != headerStacked) {
-            headerStacked = wantStack;
-            headerPanel.removeAll();
-            if (headerStacked) {
-                headerPanel.setLayout(new BorderLayout(0, 8));
-                rightControlsPanel.setLayout(new WrapLayout(FlowLayout.LEFT, 8, 4));
-                headerPanel.add(titlesPanel, BorderLayout.NORTH);
-                headerPanel.add(rightControlsPanel, BorderLayout.SOUTH);
-            } else {
-                headerPanel.setLayout(new BorderLayout(12, 0));
-                rightControlsPanel.setLayout(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-                headerPanel.add(titlesPanel, BorderLayout.CENTER);
-                headerPanel.add(rightControlsPanel, BorderLayout.EAST);
-            }
-            headerPanel.revalidate();
-            revalidate();
-            repaint();
-        }
-    }
-
-    private JPanel buildHeader() {
-        headerPanel = new JPanel(new BorderLayout(12, 0));
-        headerPanel.setOpaque(false);
-
-        titlesPanel = new JPanel();
-        titlesPanel.setOpaque(false);
-        titlesPanel.setLayout(new BoxLayout(titlesPanel, BoxLayout.Y_AXIS));
-        titlesPanel.setMinimumSize(new Dimension(0, 0));
-
-        JLabel title = new JLabel("Bildirimler");
-        title.setFont(Theme.FONT_SECTION);
-        title.setForeground(Theme.TEXT_PRIMARY);
-        title.setMinimumSize(new Dimension(0, 0));
-
-        countLabel = new JLabel("0 bildirim · Telefon ve masaüstü bildirimleri anlık listelenir");
-        countLabel.setFont(Theme.FONT_SMALL);
-        countLabel.setForeground(Theme.TEXT_SECONDARY);
-        countLabel.setMinimumSize(new Dimension(0, 0));
-
-        titlesPanel.add(title);
-        titlesPanel.add(Box.createVerticalStrut(3));
-        titlesPanel.add(countLabel);
-
-        rightControlsPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        rightControlsPanel.setOpaque(false);
-
-        SegmentedControl filterControl = new SegmentedControl(
-                List.of("Tümü", "Telefon", "Masaüstü"),
-                idx -> {
-                    this.activeFilter = (idx == 1) ? FILTER_PHONE : (idx == 2 ? FILTER_DESKTOP : FILTER_ALL);
-                    rebuildList();
-                }
-        );
-
-        StyledButton clearBtn = new StyledButton(
-                "Temizle",
-                Theme.BG_CARD,
-                Theme.DANGER,
-                Theme.TEXT_SECONDARY,
-                10,
-                Theme.FONT_SMALL,
-                Theme.BORDER
-        );
-        clearBtn.addActionListener(e -> onClearAll.run());
-
-        rightControlsPanel.add(filterControl);
-        rightControlsPanel.add(clearBtn);
-
-        headerPanel.add(titlesPanel, BorderLayout.CENTER);
-        headerPanel.add(rightControlsPanel, BorderLayout.EAST);
-        return headerPanel;
-    }
-
-    private JPanel buildListSection() {
-        JPanel wrap = new JPanel(new BorderLayout());
-        wrap.setOpaque(false);
-
-        listPanel = new JPanel();
-        listPanel.setOpaque(false);
+        setBorder(new EmptyBorder(4, 22, 20, 22));
+        JPanel inbox = Karo.card(new BorderLayout(0, 14));
+        JPanel heading = Karo.panel(new BorderLayout(10, 0));
+        countLabel = Karo.label("", Theme.FONT_SMALL_BOLD, Theme.TEXT_SECONDARY);
+        heading.add(Karo.label("Bildirim geçmişi", Theme.FONT_SECTION, Theme.TEXT_PRIMARY));
+        heading.add(countLabel, BorderLayout.EAST);
+        inbox.add(heading, BorderLayout.NORTH);
+        listPanel = Karo.panel(null);
         listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
-        listPanel.setBorder(new EmptyBorder(0, 0, 4, 4));
+        history = new Karo.History(listPanel, "bell", "Bildirim yok", "Yeni bildirimler burada görünür.");
+        inbox.add(history);
 
-        ScrollablePanel listWrap = new ScrollablePanel(new BorderLayout());
-        listWrap.setOpaque(false);
-        listWrap.add(listPanel, BorderLayout.NORTH);
-
-        JScrollPane scroll = new JScrollPane(listWrap);
-        scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
-        ModernScrollBarUI.styleScrollPane(scroll, false);
-
-        wrap.add(scroll, BorderLayout.CENTER);
+        JPanel filters = Karo.card(new BorderLayout(0, 16));
+        filters.add(Karo.label("Kaynak", Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        JPanel choices = Karo.panel(new java.awt.GridLayout(3, 1, 0, 8));
+        String[] names = {"Tümü", "Telefon", "Masaüstü"};
+        String[] keys = {FILTER_ALL, FILTER_PHONE, FILTER_DESKTOP};
+        for (int i = 0; i < names.length; i++) {
+            String key = keys[i];
+            StyledButton button = new StyledButton(names[i], i == 0 ? Theme.ACCENT : Theme.BG_INPUT,
+                    i == 0 ? Theme.ACCENT_HOVER : Theme.BG_CARD_ALT, i == 0 ? Theme.PILL_ACTIVE_FG : Theme.TEXT_PRIMARY);
+            button.setHorizontalAlignment(JLabel.LEFT);
+            button.setMinHeight(44);
+            button.addActionListener(e -> {
+                activeFilter = key;
+                for (var child : choices.getComponents()) {
+                    boolean on = child == button;
+                    ((StyledButton) child).setColors(on ? Theme.ACCENT : Theme.BG_INPUT,
+                            on ? Theme.ACCENT_HOVER : Theme.BG_CARD_ALT, on ? Theme.PILL_ACTIVE_FG : Theme.TEXT_PRIMARY);
+                }
+                rebuildList();
+            });
+            choices.add(button);
+        }
+        filters.add(Karo.stack(choices, null));
+        StyledButton clear = new StyledButton("Geçmişi temizle", Theme.BG_CARD_ALT, Theme.BORDER, Theme.DANGER);
+        clear.addActionListener(e -> onClearAll.run());
+        filters.add(clear, BorderLayout.SOUTH);
+        JPanel left = Karo.stack(Karo.hero("Bildirimler", "Telefon ve bilgisayar", "alerts"), filters);
+        add(Karo.columns(left, inbox, .36, 825));
         rebuildList();
-        return wrap;
     }
 
     public void renderItems(List<NotificationItem> items) {
@@ -197,20 +112,8 @@ public class NotificationsView extends JPanel {
             shown++;
         }
 
-        if (shown == 0) {
-            RoundedPanel emptyCard = new RoundedPanel(16, Theme.BG_CARD, Theme.BORDER, new BorderLayout());
-            emptyCard.setBorder(new EmptyBorder(20, 18, 20, 18));
-
-            WrapLabel emptyLabel = new WrapLabel(
-                    "Henüz bildirim yok. Telefondan gelen aramalar, WhatsApp/uygulama bildirimleri ve masaüstü bildirimleri burada görünür.",
-                    Theme.FONT_BODY,
-                    Theme.TEXT_SECONDARY
-            );
-            emptyCard.add(emptyLabel, BorderLayout.CENTER);
-            listPanel.add(emptyCard);
-        }
-
-        String summary = latestSnapshot.size() + " bildirim · Telefon ve masaüstü bildirimleri anlık listelenir";
+        history.showRows(shown > 0);
+        String summary = shown + " bildirim";
         countLabel.setText(summary);
         countLabel.setToolTipText(summary);
         listPanel.revalidate();
@@ -223,12 +126,8 @@ public class NotificationsView extends JPanel {
             accent = new Color(52, 211, 153);
         }
 
-        RoundedPanel card = new RoundedPanel(14, Theme.BG_CARD, Theme.BORDER, new BorderLayout(12, 4));
+        RoundedPanel card = new RoundedPanel(16, Theme.BG_INPUT, null, new BorderLayout(12, 4));
         card.setBorder(new EmptyBorder(12, 12, 12, 12));
-
-        JPanel stripe = new JPanel();
-        stripe.setBackground(accent);
-        stripe.setPreferredSize(new Dimension(3, 34));
 
         JPanel left = new JPanel();
         left.setOpaque(false);
@@ -274,7 +173,7 @@ public class NotificationsView extends JPanel {
         StyledButton copyBtn = new StyledButton(
                 "Kopyala",
                 Theme.BG_CARD_ALT,
-                Theme.ACCENT,
+                Theme.BORDER,
                 Theme.TEXT_PRIMARY,
                 8,
                 Theme.FONT_SMALL,
@@ -287,8 +186,8 @@ public class NotificationsView extends JPanel {
         StyledButton delBtn = new StyledButton(
                 "Sil",
                 Theme.BG_CARD_ALT,
-                Theme.DANGER,
-                Theme.TEXT_SECONDARY,
+                Theme.DANGER_HOVER,
+                Theme.TEXT_PRIMARY,
                 8,
                 Theme.FONT_SMALL,
                 Theme.BORDER
@@ -312,9 +211,11 @@ public class NotificationsView extends JPanel {
             }
         });
 
-        card.add(stripe, BorderLayout.WEST);
+        card.add(Karo.art("bell", 26, 26), BorderLayout.WEST);
         card.add(left, BorderLayout.CENTER);
         card.add(actions, BorderLayout.EAST);
+        card.setToolTipText("Bildirim detayını aç");
+        NotificationDetails.bind(card, () -> NotificationDetails.show(card, item, onCopyText));
         return card;
     }
 

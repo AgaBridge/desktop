@@ -3,7 +3,6 @@ package agabridge.ui;
 import agabridge.model.AppSettings;
 import agabridge.model.ClipboardItem;
 import agabridge.model.ClipboardItem.Source;
-import agabridge.model.ConnectionMode;
 import agabridge.model.ConnectionState;
 import agabridge.model.NotificationItem;
 import agabridge.protocol.SyncMessage;
@@ -19,10 +18,8 @@ import agabridge.service.ScreenMirrorService;
 import agabridge.service.SettingsStore;
 import agabridge.service.SyncTransport;
 import agabridge.ui.CommandPaletteDialog.ActionItem;
-import agabridge.ui.RailIconButton.IconType;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
-import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
@@ -31,7 +28,6 @@ import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GraphicsConfiguration;
-import java.awt.Image;
 import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -64,7 +60,6 @@ import javax.swing.JLabel;
 import javax.swing.JLayeredPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
-import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
@@ -85,6 +80,12 @@ public class MainFrame extends JFrame {
     private static final String PAGE_GAMEPAD = "GAMEPAD";
     private static final String PAGE_SETTINGS = "SETTINGS";
 
+    private static final String[] PAGES = {PAGE_HOME, PAGE_CLIPBOARD, PAGE_FILES, PAGE_NOTIFICATIONS,
+            PAGE_SCREEN, PAGE_MOUSE, PAGE_GAMEPAD, PAGE_SETTINGS};
+
+    private static final String[] PAGE_TITLES = {"Ana sayfa", "Pano", "Dosyalar", "Bildirimler",
+            "Ekran yansıtma", "Uzak fare", "Oyun kolu", "Ayarlar"};
+
     private final SettingsStore settingsStore;
     private final ClipboardService clipboardService;
     private final DesktopNotificationMonitor desktopNotificationMonitor;
@@ -99,33 +100,25 @@ public class MainFrame extends JFrame {
     private final java.util.concurrent.atomic.AtomicBoolean shuttingDown = new java.util.concurrent.atomic.AtomicBoolean(false);
     private boolean wasConnected = false;
 
-    private RailIconButton homeRailBtn;
-    private RailIconButton clipboardRailBtn;
-    private RailIconButton filesRailBtn;
-    private RailIconButton notificationsRailBtn;
-    private RailIconButton screenRailBtn;
-    private RailIconButton mouseRailBtn;
-    private RailIconButton gamepadRailBtn;
-    private RailIconButton settingsRailBtn;
+    private KaroPages contentPanel;
+    private int unread;
+    private String connectedSummary;
 
-    private CardLayout contentCards;
-    private JPanel contentPanel;
+    private void showBattery(int percent) {
+        homeView.setBattery(percent);
+        if (connectedSummary == null) return;
+        statusTextLabel.setText(connectedSummary + (percent < 0 ? "  ·  Bağlı" : "  ·  Pil %" + percent));
+        updateResponsiveChrome();
+    }
 
-    private final List<RailIconButton> railButtons = new ArrayList<>();
-    private JPanel leftRailPanel;
-    private SidebarToggleButton sidebarToggleBtn;
+
     private JPanel windowTitleBar;
-    private JPanel titleLogoSlot;
-    private TitleMenuButton viewMenuBtn;
-    private RoundedPanel titleZoomPill;
-    private JLabel titleZoomLabel;
-    private JLabel footerTransportLabel;
-    private JLabel footerZoomLabel;
-    private JLabel paletteHintLabel;
+    private JButton viewMenuBtn;
+    private JButton pagesButton;
+    private JButton brandButton;
     private int currentZoomPercent = 100;
-    private boolean sidebarExpanded = false;
-    private boolean userPrefersSidebarExpanded = false;
-    private boolean autoCollapsedSidebar = false;
+    private Timer feedbackTimer;
+    private RoundedPanel feedbackBox;
     private boolean latencyPillWanted = false;
     private boolean alwaysOnTopPref = false;
 
@@ -165,7 +158,7 @@ public class MainFrame extends JFrame {
         this.instanceCoordinator = instanceCoordinator;
         this.forceStartMinimized = forceStartMinimized;
         setUndecorated(true);
-        setSize(980, 660);
+        setSize(1060, 720);
         setMinimumSize(new Dimension(640, 520));
         setLocationRelativeTo(null);
         setBackground(Theme.BG_SHELL);
@@ -205,19 +198,22 @@ public class MainFrame extends JFrame {
         rootPanel.setBorder(BorderFactory.createLineBorder(Theme.BORDER_SUBTLE, 1));
         setContentPane(rootPanel);
 
-        JPanel bodyPanel = new JPanel(new BorderLayout());
-        bodyPanel.setBackground(Theme.BG_SHELL);
-        bodyPanel.add(buildLeftRail(), BorderLayout.WEST);
-        bodyPanel.add(buildMainShell(), BorderLayout.CENTER);
-
+        rootPanel.add(buildWorkspace(), BorderLayout.CENTER);
         rootPanel.add(buildWindowTitleBar(), BorderLayout.NORTH);
-        rootPanel.add(bodyPanel, BorderLayout.CENTER);
+        buildFeedback();
 
+        addWindowFocusListener(new WindowAdapter() {
+            @Override public void windowGainedFocus(WindowEvent e) {
+                if (notificationsView.isShowing()) {
+                    unread = 0;
+                    homeView.setUnread(0);
+                }
+            }
+        });
         installResizeHandler();
         wireServices();
         installKeyboardShortcuts();
         setAlwaysOnTopPref(currentSettings.alwaysOnTop(), false);
-        setSidebarExpanded(currentSettings.sidebarExpanded(), false);
         applyZoomPercent(currentSettings.uiZoomPercent(), false);
         switchPage(PAGE_HOME);
     }
@@ -226,165 +222,88 @@ public class MainFrame extends JFrame {
         return !(trayActive && (forceStartMinimized || currentSettings.startMinimized()));
     }
 
-    private JPanel buildLeftRail() {
-        leftRailPanel = new JPanel(new BorderLayout());
-        leftRailPanel.setBackground(Theme.BG_SHELL);
-        leftRailPanel.setPreferredSize(new Dimension(60, 0));
-
-        JPanel topIcons = new JPanel();
-        topIcons.setOpaque(false);
-        topIcons.setLayout(new BoxLayout(topIcons, BoxLayout.Y_AXIS));
-        topIcons.setBorder(new EmptyBorder(4, 10, 12, 10));
-
-        homeRailBtn = new RailIconButton(IconType.HOME, "Ana Merkez");
-        homeRailBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        homeRailBtn.addActionListener(e -> switchPage(PAGE_HOME));
-
-        clipboardRailBtn = new RailIconButton(IconType.CLIPBOARD, "Panolar");
-        clipboardRailBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        clipboardRailBtn.addActionListener(e -> switchPage(PAGE_CLIPBOARD));
-
-        filesRailBtn = new RailIconButton(IconType.FILES, "Dosya Aktarımı");
-        filesRailBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        filesRailBtn.addActionListener(e -> switchPage(PAGE_FILES));
-
-        notificationsRailBtn = new RailIconButton(IconType.NOTIFICATIONS, "Bildirimler");
-        notificationsRailBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        notificationsRailBtn.addActionListener(e -> switchPage(PAGE_NOTIFICATIONS));
-
-        screenRailBtn = new RailIconButton(IconType.SCREEN, "Ekran Yansıtma");
-        screenRailBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        screenRailBtn.addActionListener(e -> switchPage(PAGE_SCREEN));
-
-        mouseRailBtn = new RailIconButton(IconType.MOUSE, "Uzak Fare");
-        mouseRailBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        mouseRailBtn.addActionListener(e -> switchPage(PAGE_MOUSE));
-
-        gamepadRailBtn = new RailIconButton(IconType.GAMEPAD, "Oyun Kolu");
-        gamepadRailBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        gamepadRailBtn.addActionListener(e -> switchPage(PAGE_GAMEPAD));
-
-        railButtons.clear();
-        railButtons.add(homeRailBtn);
-        railButtons.add(clipboardRailBtn);
-        railButtons.add(filesRailBtn);
-        railButtons.add(notificationsRailBtn);
-        railButtons.add(screenRailBtn);
-        railButtons.add(mouseRailBtn);
-        railButtons.add(gamepadRailBtn);
-
-        topIcons.add(homeRailBtn);
-        topIcons.add(Box.createVerticalStrut(6));
-        topIcons.add(clipboardRailBtn);
-        topIcons.add(Box.createVerticalStrut(6));
-        topIcons.add(filesRailBtn);
-        topIcons.add(Box.createVerticalStrut(6));
-        topIcons.add(notificationsRailBtn);
-        topIcons.add(Box.createVerticalStrut(6));
-        topIcons.add(screenRailBtn);
-        topIcons.add(Box.createVerticalStrut(6));
-        topIcons.add(mouseRailBtn);
-        topIcons.add(Box.createVerticalStrut(6));
-        topIcons.add(gamepadRailBtn);
-
-        JPanel bottomIcons = new JPanel();
-        bottomIcons.setOpaque(false);
-        bottomIcons.setLayout(new BoxLayout(bottomIcons, BoxLayout.Y_AXIS));
-        bottomIcons.setBorder(new EmptyBorder(12, 10, 14, 10));
-
-        sidebarToggleBtn = new SidebarToggleButton();
-        sidebarToggleBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        sidebarToggleBtn.addActionListener(e -> toggleSidebarExpanded());
-
-        settingsRailBtn = new RailIconButton(IconType.SETTINGS, "Ayarlar");
-        settingsRailBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        settingsRailBtn.addActionListener(e -> switchPage(PAGE_SETTINGS));
-        railButtons.add(settingsRailBtn);
-
-        bottomIcons.add(sidebarToggleBtn);
-        bottomIcons.add(Box.createVerticalStrut(8));
-        bottomIcons.add(settingsRailBtn);
-
-        ScrollablePanel topScrollWrap = new ScrollablePanel(new BorderLayout());
-        topScrollWrap.add(topIcons, BorderLayout.NORTH);
-
-        JScrollPane railScroll = new JScrollPane(topScrollWrap);
-        railScroll.setOpaque(false);
-        railScroll.getViewport().setOpaque(false);
-        ModernScrollBarUI.styleScrollPane(railScroll, false);
-        railScroll.getVerticalScrollBar().setPreferredSize(new Dimension(4, 0));
-
-        leftRailPanel.add(railScroll, BorderLayout.CENTER);
-        leftRailPanel.add(bottomIcons, BorderLayout.SOUTH);
-        return leftRailPanel;
+    private StyledButton chromeButton(String label, String tip, Runnable action) {
+        StyledButton button = new StyledButton(label, Theme.BG_CARD, Theme.BG_CARD_ALT,
+                Theme.TEXT_PRIMARY, 13, Theme.FONT_BODY_BOLD);
+        button.setMargin(new Insets(4, 9, 4, 9));
+        button.getAccessibleContext().setAccessibleName(tip);
+        button.setToolTipText(tip);
+        button.addActionListener(e -> action.run());
+        return button;
     }
 
     private JPanel buildWindowTitleBar() {
-        windowTitleBar = new JPanel(new BorderLayout());
-        windowTitleBar.setBackground(Theme.BG_SHELL);
-        windowTitleBar.setPreferredSize(new Dimension(0, 38));
-
-        JPanel leftWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        leftWrap.setOpaque(false);
-
-        JPanel brandGrip = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        brandGrip.setOpaque(false);
-
-        titleLogoSlot = new JPanel(new BorderLayout());
-        titleLogoSlot.setOpaque(false);
-        titleLogoSlot.setPreferredSize(new Dimension(60, 38));
-        final Image logoImg = AppLogo.createTrayIconImage(48, 48);
-        JComponent logoView = new JComponent() {
-            @Override
-            protected void paintComponent(Graphics g) {
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                int size = Theme.scaled(22);
-                int x = (getWidth() - size) / 2;
-                int y = (getHeight() - size) / 2;
-                g2.drawImage(logoImg, x, y, size, size, null);
-                g2.dispose();
+        windowTitleBar = Karo.panel(new BorderLayout(10, 0));
+        windowTitleBar.setBorder(new EmptyBorder(12, 22, 9, 10));
+        JPanel left = Karo.panel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        brandButton = new JButton("AgaBridge");
+        brandButton.setIconTextGap(9);
+        brandButton.setFont(Theme.uiSemibold(19));
+        brandButton.setForeground(Theme.TEXT_PRIMARY);
+        brandButton.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 12));
+        brandButton.setFocusPainted(false);
+        brandButton.setContentAreaFilled(false);
+        brandButton.setIcon(new javax.swing.Icon() {
+            private Color last;
+            private java.awt.Image image;
+            public int getIconWidth() { return 34; }
+            public int getIconHeight() { return 34; }
+            public void paintIcon(Component c, Graphics g, int x, int y) {
+                if (last != Theme.ACCENT) {
+                    last = Theme.ACCENT;
+                    image = AppLogo.brandMark(34);
+                }
+                g.drawImage(image, x, y, null);
             }
-        };
-        titleLogoSlot.add(logoView, BorderLayout.CENTER);
-
-        JLabel appLabel = new JLabel("AgaBridge");
-        appLabel.setFont(Theme.FONT_SMALL_BOLD);
-        appLabel.setForeground(Theme.TEXT_SECONDARY);
-        appLabel.setBorder(new EmptyBorder(0, 2, 0, 8));
-
-        brandGrip.add(titleLogoSlot);
-        brandGrip.add(appLabel);
-
-        viewMenuBtn = new TitleMenuButton("Görünüm");
-        viewMenuBtn.setToolTipText("Görünüm, yakınlaştırma ve pencere seçenekleri");
-        viewMenuBtn.addActionListener(e -> showViewMenu());
-
-        titleZoomPill = new RoundedPanel(10, Theme.BG_CARD, Theme.BORDER, new FlowLayout(FlowLayout.CENTER, 8, 2));
-        titleZoomPill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        titleZoomPill.setToolTipText("Varsayılan boyuta (%100) dön (Ctrl+0)");
-        titleZoomLabel = new JLabel("%100");
-        titleZoomLabel.setFont(Theme.FONT_SMALL);
-        titleZoomLabel.setForeground(Theme.ACCENT);
-        titleZoomPill.add(titleZoomLabel);
-        titleZoomPill.setVisible(false);
-        MouseAdapter resetZoomClick = new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                applyZoomPercent(100, true);
+        });
+        brandButton.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override public void focusGained(java.awt.event.FocusEvent e) {
+                if (e.getCause().name().startsWith("TRAVERSAL")) brandButton.setForeground(Theme.ACCENT);
             }
-        };
-        titleZoomPill.addMouseListener(resetZoomClick);
-        titleZoomLabel.addMouseListener(resetZoomClick);
+            @Override public void focusLost(java.awt.event.FocusEvent e) {
+                brandButton.setForeground(Theme.TEXT_PRIMARY);
+            }
+        });
+        brandButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        brandButton.setToolTipText("Ana sayfa  ·  Ctrl+1");
+        brandButton.addActionListener(e -> switchPage(PAGE_HOME));
+        left.add(brandButton);
+        pageTitleLabel = Karo.label("", Theme.FONT_SECTION, Theme.TEXT_SECONDARY);
+        pageTitleLabel.setMinimumSize(new Dimension(0, 0));
 
-        leftWrap.add(brandGrip);
-        leftWrap.add(viewMenuBtn);
-        leftWrap.add(Box.createHorizontalStrut(6));
-        leftWrap.add(titleZoomPill);
-
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        controls.setOpaque(false);
+        JPanel controls = Karo.panel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        latencyPill = new RoundedPanel(18, Theme.BG_CARD, null, new FlowLayout(FlowLayout.CENTER, 10, 6));
+        latencyLabel = Karo.label("-- ms", Theme.FONT_SMALL_BOLD, Theme.ACCENT);
+        latencyPill.add(latencyLabel);
+        latencyPill.setVisible(false);
+        controls.add(latencyPill);
+        statusPill = new RoundedPanel(18, Theme.BG_CARD, null, new FlowLayout(FlowLayout.CENTER, 8, 6));
+        statusDotLabel = Karo.label("●", Theme.FONT_SMALL, Theme.ACCENT);
+        statusTextLabel = Karo.label("Bağlantı bekleniyor", Theme.FONT_SMALL, Theme.TEXT_SECONDARY);
+        statusPill.add(statusDotLabel);
+        statusPill.add(statusTextLabel);
+        controls.add(statusPill);
+        topDisconnectBtn = chromeButton("Bağlantıyı kes", "Bağlantıyı kes", this::confirmAndDisconnect);
+        topDisconnectBtn.setColors(Theme.DANGER_BG, Theme.BG_CARD_ALT, Theme.DANGER);
+        topDisconnectBtn.setVisible(false);
+        controls.add(topDisconnectBtn);
+        pagesButton = chromeButton("", "Sayfalar  ·  Ctrl+B", this::showPages);
+        pagesButton.setIcon(new javax.swing.Icon() {
+            public int getIconWidth() { return 18; }
+            public int getIconHeight() { return 18; }
+            public void paintIcon(Component c, Graphics graphics, int x, int y) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setStroke(new BasicStroke(1.6f));
+                for (int i = 0; i < 4; i++) g.drawRoundRect(x+1+i%2*9, y+1+i/2*9, 6, 6, 2, 2);
+                g.dispose();
+            }
+        });
+        pagesButton.getAccessibleContext().setAccessibleName("Sayfalar");
+        controls.add(pagesButton);
+        viewMenuBtn = chromeButton("•••", "Görünüm ve komutlar", this::showViewMenu);
+        controls.add(viewMenuBtn);
+        controls.add(Box.createHorizontalStrut(5));
 
         WindowControlButton minBtn = new WindowControlButton(WindowControlButton.Kind.MINIMIZE, "Simge Durumuna Küçült");
         minBtn.addActionListener(e -> setExtendedState(getExtendedState() | JFrame.ICONIFIED));
@@ -475,10 +394,10 @@ public class MainFrame extends JFrame {
         };
         windowTitleBar.addMouseListener(dragHandler);
         windowTitleBar.addMouseMotionListener(dragHandler);
-        brandGrip.addMouseListener(dragHandler);
-        brandGrip.addMouseMotionListener(dragHandler);
-
-        windowTitleBar.add(leftWrap, BorderLayout.WEST);
+        pageTitleLabel.addMouseListener(dragHandler);
+        pageTitleLabel.addMouseMotionListener(dragHandler);
+        windowTitleBar.add(left, BorderLayout.WEST);
+        windowTitleBar.add(pageTitleLabel, BorderLayout.CENTER);
         windowTitleBar.add(controls, BorderLayout.EAST);
         return windowTitleBar;
     }
@@ -523,89 +442,8 @@ public class MainFrame extends JFrame {
         repaint();
     }
 
-    private JPanel buildMainShell() {
-        JPanel shell = new JPanel(new BorderLayout());
-        shell.setBackground(Theme.BG_SHELL);
-
-        shell.add(buildCurvedWorkspace(), BorderLayout.CENTER);
-        shell.add(buildStatusFooter(), BorderLayout.SOUTH);
-        return shell;
-    }
-
-    private JPanel buildWorkspaceHeader() {
-        JPanel wrap = new JPanel(new BorderLayout());
-        wrap.setOpaque(false);
-
-        JPanel bar = new JPanel(new BorderLayout(12, 0));
-        bar.setOpaque(false);
-        bar.setBorder(new EmptyBorder(12, 22, 10, 18));
-
-        pageTitleLabel = new JLabel("Ana Merkez");
-        pageTitleLabel.setFont(Theme.FONT_TITLE);
-        pageTitleLabel.setForeground(Theme.TEXT_PRIMARY);
-        pageTitleLabel.setMinimumSize(new Dimension(0, 0));
-
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        right.setOpaque(false);
-
-        latencyPill = new RoundedPanel(14, Theme.BG_INPUT, Theme.BORDER_SUBTLE, new FlowLayout(FlowLayout.LEFT, 8, 4));
-        latencyLabel = new JLabel("-- ms");
-        latencyLabel.setFont(Theme.FONT_SMALL);
-        latencyLabel.setForeground(Theme.TEXT_SECONDARY);
-        latencyPill.add(latencyLabel);
-        latencyPill.setVisible(false);
-
-        statusPill = new RoundedPanel(14, Theme.WARNING_BG, Theme.WARNING, new FlowLayout(FlowLayout.LEFT, 6, 4));
-        statusDotLabel = new JLabel("●");
-        statusDotLabel.setFont(Theme.FONT_SMALL);
-        statusTextLabel = new JLabel("Bağlantı bekleniyor");
-        statusTextLabel.setFont(Theme.FONT_SMALL);
-        statusPill.add(statusDotLabel);
-        statusPill.add(statusTextLabel);
-
-        topDisconnectBtn = new StyledButton(
-                "Bağlantıyı Kes",
-                new Color(44, 21, 25),
-                new Color(68, 27, 33),
-                Theme.DANGER,
-                14,
-                Theme.FONT_SMALL,
-                new Color(239, 68, 68, 120)
-        );
-        topDisconnectBtn.setMinHeight(24);
-        topDisconnectBtn.setMargin(new Insets(4, 10, 4, 10));
-        topDisconnectBtn.setVisible(false);
-        topDisconnectBtn.addActionListener(e -> confirmAndDisconnect());
-
-        right.add(latencyPill);
-        right.add(statusPill);
-        right.add(topDisconnectBtn);
-
-        bar.add(pageTitleLabel, BorderLayout.CENTER);
-        bar.add(right, BorderLayout.EAST);
-
-        JPanel dividerWrap = new JPanel(new BorderLayout());
-        dividerWrap.setOpaque(false);
-        dividerWrap.setBorder(new EmptyBorder(0, 16, 0, 16));
-        JPanel hairline = new JPanel();
-        hairline.setBackground(Theme.BORDER_SUBTLE);
-        hairline.setPreferredSize(new Dimension(0, 1));
-        dividerWrap.add(hairline, BorderLayout.CENTER);
-
-        wrap.add(bar, BorderLayout.CENTER);
-        wrap.add(dividerWrap, BorderLayout.SOUTH);
-        return wrap;
-    }
-
-    private JPanel buildCurvedWorkspace() {
-        JPanel marginWrap = new JPanel(new BorderLayout());
-        marginWrap.setOpaque(false);
-        marginWrap.setBorder(new EmptyBorder(4, 0, 4, 12));
-
-        RoundedPanel workspaceCard = new RoundedPanel(28, Theme.BG_WORKSPACE, Theme.BORDER, new BorderLayout());
-
-        contentCards = new CardLayout();
-        contentPanel = new JPanel(contentCards);
+    private JPanel buildWorkspace() {
+        contentPanel = new KaroPages();
         contentPanel.setOpaque(false);
 
         homeView = new HomeView(
@@ -615,6 +453,7 @@ public class MainFrame extends JFrame {
                 () -> switchPage(PAGE_SCREEN),
                 () -> switchPage(PAGE_MOUSE),
                 () -> switchPage(PAGE_GAMEPAD),
+                () -> switchPage(PAGE_SETTINGS),
                 transport::setMode,
                 transport::regeneratePairing,
                 this::copyToSystemClipboard,
@@ -632,6 +471,11 @@ public class MainFrame extends JFrame {
         );
 
         filesView = new FilesView(transport, this::setFeedback);
+        filesView.setProgressListener(homeView::setTransfer);
+        homeView.setChooseFileAction(() -> {
+            switchPage(PAGE_FILES);
+            filesView.openFileChooser();
+        });
         notificationsView = new NotificationsView(
                 this::copyToSystemClipboard,
                 this::deleteNotificationItem,
@@ -649,7 +493,9 @@ public class MainFrame extends JFrame {
                 this::setFeedback
         );
 
-        settingsView = new SettingsView(currentSettings, this::handleSaveSettings, this::setFeedback);
+        settingsView = new SettingsView(currentSettings, this::handleSaveSettings, this::setFeedback, () -> {
+            if (trayBridge != null) trayBridge.refreshAccentIcon();
+        });
 
         contentPanel.add(homeView, PAGE_HOME);
         contentPanel.add(clipboardView, PAGE_CLIPBOARD);
@@ -660,68 +506,26 @@ public class MainFrame extends JFrame {
         contentPanel.add(remoteGamepadView, PAGE_GAMEPAD);
         contentPanel.add(settingsView, PAGE_SETTINGS);
 
-        workspaceCard.add(buildWorkspaceHeader(), BorderLayout.NORTH);
-        workspaceCard.add(contentPanel, BorderLayout.CENTER);
-        marginWrap.add(workspaceCard, BorderLayout.CENTER);
-        return marginWrap;
+        return contentPanel;
     }
 
-    private JPanel buildStatusFooter() {
-        JPanel footer = new JPanel(new BorderLayout(12, 0));
-        footer.setBackground(Theme.BG_SHELL);
-        footer.setBorder(new EmptyBorder(4, 12, 8, 16));
+    private void buildFeedback() {
+        feedbackLabel = Karo.label("", Theme.FONT_BODY, Theme.TEXT_PRIMARY);
+        feedbackLabel.putClientProperty("html.disable", true);
+        feedbackBox = new RoundedPanel(18, Theme.BG_CARD_ALT, Theme.BORDER, new BorderLayout());
+        feedbackBox.setBorder(new EmptyBorder(11, 18, 11, 18));
+        feedbackBox.add(feedbackLabel);
+        feedbackBox.setVisible(false);
+        getLayeredPane().add(feedbackBox, JLayeredPane.POPUP_LAYER);
+        feedbackTimer = new Timer(4200, e -> feedbackBox.setVisible(false));
+        feedbackTimer.setRepeats(false);
+    }
 
-        feedbackLabel = new JLabel("Hazır.");
-        feedbackLabel.setFont(Theme.FONT_SMALL);
-        feedbackLabel.setForeground(Theme.TEXT_MUTED);
-        feedbackLabel.setMinimumSize(new Dimension(0, 0));
-
-        JPanel rightMeta = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        rightMeta.setOpaque(false);
-
-        footerTransportLabel = new JLabel("Beklemede · AES-256");
-        footerTransportLabel.setFont(Theme.FONT_SMALL);
-        footerTransportLabel.setForeground(Theme.TEXT_MUTED);
-
-        footerZoomLabel = new JLabel("%100");
-        footerZoomLabel.setFont(Theme.FONT_SMALL);
-        footerZoomLabel.setForeground(Theme.TEXT_SECONDARY);
-        footerZoomLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        footerZoomLabel.setToolTipText("Görünüm menüsünü aç (Yakınlaştırma: Ctrl +/-/0)");
-        footerZoomLabel.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                showViewMenuAtFooter();
-            }
-        });
-
-        paletteHintLabel = new JLabel("Ctrl+K Komutlar");
-        paletteHintLabel.setFont(Theme.FONT_SMALL);
-        paletteHintLabel.setForeground(Theme.TEXT_SECONDARY);
-        paletteHintLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        paletteHintLabel.setToolTipText("Hızlı komut paletini aç (Ctrl+K)");
-        paletteHintLabel.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                openCommandPalette();
-            }
-        });
-
-        rightMeta.add(footerTransportLabel);
-        rightMeta.add(new JLabel("·") {{
-            setFont(Theme.FONT_SMALL);
-            setForeground(Theme.BORDER);
-        }});
-        rightMeta.add(footerZoomLabel);
-        rightMeta.add(new JLabel("·") {{
-            setFont(Theme.FONT_SMALL);
-            setForeground(Theme.BORDER);
-        }});
-        rightMeta.add(paletteHintLabel);
-
-        footer.add(feedbackLabel, BorderLayout.CENTER);
-        footer.add(rightMeta, BorderLayout.EAST);
-        return footer;
+    private void positionFeedback() {
+        if (feedbackBox == null) return;
+        Dimension d = feedbackBox.getPreferredSize();
+        int w = Math.min(d.width, Math.max(200, getWidth() - 60));
+        feedbackBox.setBounds((getWidth() - w) / 2, getHeight() - d.height - 26, w, d.height);
     }
 
     private void wireServices() {
@@ -906,27 +710,15 @@ public class MainFrame extends JFrame {
     }
 
     private void switchPage(String page) {
-        contentCards.show(contentPanel, page);
-        homeRailBtn.setActive(PAGE_HOME.equals(page));
-        clipboardRailBtn.setActive(PAGE_CLIPBOARD.equals(page));
-        filesRailBtn.setActive(PAGE_FILES.equals(page));
-        notificationsRailBtn.setActive(PAGE_NOTIFICATIONS.equals(page));
-        screenRailBtn.setActive(PAGE_SCREEN.equals(page));
-        mouseRailBtn.setActive(PAGE_MOUSE.equals(page));
-        gamepadRailBtn.setActive(PAGE_GAMEPAD.equals(page));
-        settingsRailBtn.setActive(PAGE_SETTINGS.equals(page));
-
-        switch (page) {
-            case PAGE_HOME -> pageTitleLabel.setText("Ana Merkez");
-            case PAGE_CLIPBOARD -> pageTitleLabel.setText("Panolar");
-            case PAGE_FILES -> pageTitleLabel.setText("Dosya Aktarımı");
-            case PAGE_NOTIFICATIONS -> pageTitleLabel.setText("Bildirimler");
-            case PAGE_SCREEN -> pageTitleLabel.setText("Ekran Yansıtma");
-            case PAGE_MOUSE -> pageTitleLabel.setText("Uzak Fare");
-            case PAGE_GAMEPAD -> pageTitleLabel.setText("Oyun Kolu");
-            case PAGE_SETTINGS -> pageTitleLabel.setText("Ayarlar");
-            default -> pageTitleLabel.setText("AgaBridge");
+        contentPanel.select(page);
+        if (PAGE_NOTIFICATIONS.equals(page)) {
+            unread = 0;
+            homeView.setUnread(0);
         }
+        if (feedbackBox != null) feedbackBox.setVisible(false);
+        if (PAGE_HOME.equals(page)) homeView.showTiles();
+        int index = java.util.Arrays.asList(PAGES).indexOf(page);
+        pageTitleLabel.setText(index <= 0 ? "" : " /   " + PAGE_TITLES[index]);
     }
 
     private void renderConnectionState(ConnectionState incomingState) {
@@ -937,41 +729,35 @@ public class MainFrame extends JFrame {
         boolean hasListenError = !state.connected() && listenError != null && !listenError.isBlank();
 
         // 1. Once gorunur arayuzu kesin olarak guncelle (yan servis hatalari UI'i bloklayamasin).
+        connectedSummary = null;
+        if (!state.connected()) {
+            homeView.setBattery(-1);
+        }
         if (state.connected()) {
-            statusPill.setBackground(Theme.SUCCESS_BG);
-            statusPill.setBorderColor(Theme.SUCCESS);
             statusDotLabel.setForeground(Theme.SUCCESS);
             statusTextLabel.setForeground(Theme.SUCCESS);
-            statusTextLabel.setText("Bağlı: " + state.connectedDeviceName());
+            connectedSummary = state.mode() == agabridge.model.ConnectionMode.BLUETOOTH ? "Bluetooth" : "Wi-Fi";
+            showBattery(transport.getPhoneBatteryPercent());
+            if (!wasConnected || !currentSettings.showLatency()) {
+                homeView.setLatency(-1, currentSettings.showLatency());
+            }
             topDisconnectBtn.setVisible(true);
         } else if (hasListenError) {
-            statusPill.setBackground(Theme.DANGER_BG);
-            statusPill.setBorderColor(Theme.DANGER);
             statusDotLabel.setForeground(Theme.DANGER);
             statusTextLabel.setForeground(Theme.DANGER);
             statusTextLabel.setText("Sunucu başlatılamadı");
             topDisconnectBtn.setVisible(false);
         } else {
-            statusPill.setBackground(Theme.WARNING_BG);
-            statusPill.setBorderColor(Theme.WARNING);
             statusDotLabel.setForeground(Theme.WARNING);
-            statusTextLabel.setForeground(Theme.WARNING);
+            statusTextLabel.setForeground(Theme.TEXT_SECONDARY);
             statusTextLabel.setText("Bağlantı bekleniyor");
             topDisconnectBtn.setVisible(false);
         }
 
-        if (footerTransportLabel != null) {
-            if (state.connected()) {
-                footerTransportLabel.setText((state.mode() == ConnectionMode.BLUETOOTH ? "Bluetooth" : "Wi-Fi") + " · AES-256");
-                footerTransportLabel.setForeground(Theme.SUCCESS);
-            } else if (hasListenError) {
-                footerTransportLabel.setText("Port Hatası");
-                footerTransportLabel.setForeground(Theme.DANGER);
-            } else {
-                footerTransportLabel.setText("Beklemede · " + state.mode().getLabel());
-                footerTransportLabel.setForeground(Theme.TEXT_MUTED);
-            }
-        }
+        String summary = state.connected() ? state.connectedDeviceName() : statusTextLabel.getText();
+        statusPill.setToolTipText(state.connected() ? summary + " · " + state.mode().getLabel() + " · AES-256" : summary);
+        statusTextLabel.setToolTipText(statusPill.getToolTipText());
+        updateResponsiveChrome();
 
         homeView.updateBluetoothStatus(
                 transport.isBluetoothAvailable(),
@@ -1027,6 +813,7 @@ public class MainFrame extends JFrame {
                 pingTimer.stop();
             }
             remoteGamepadView.updateLatency(-1, currentSettings.showLatency());
+            homeView.setLatency(-1, currentSettings.showLatency());
             try {
                 if (trayBridge != null) {
                     trayBridge.setToolTip(hasListenError ? "AgaBridge — Port hatası" : "AgaBridge — Bağlantı bekleniyor");
@@ -1063,6 +850,7 @@ public class MainFrame extends JFrame {
                 latencyLabel.setText(String.format(Locale.US, "%.1f ms", rttMs));
                 latencyLabel.setForeground(rttMs <= 15.0 ? Theme.SUCCESS : (rttMs <= 45.0 ? Theme.WARNING : Theme.DANGER));
                 remoteGamepadView.updateLatency(rttMs, true);
+                homeView.setLatency(rttMs, true);
             });
         } catch (NumberFormatException ignored) {
         }
@@ -1131,6 +919,8 @@ public class MainFrame extends JFrame {
                     message.timestampEpochMs() > 0 ? message.timestampEpochMs() : System.currentTimeMillis()
             ));
             setFeedback(parsed.title() + ": " + parsed.body());
+        } else if (message.type() == SyncMessage.Type.BATTERY_STATE) {
+            showBattery(transport.getPhoneBatteryPercent());
         } else if (message.type() == SyncMessage.Type.MEDIA_COMMAND) {
             desktopMediaService.handleCommand(message.payload());
         } else if (message.type() == SyncMessage.Type.MEDIA_STATE) {
@@ -1220,6 +1010,10 @@ public class MainFrame extends JFrame {
             return;
         }
         notificationHistory.add(0, item);
+        if (item.source() == NotificationItem.Source.PHONE && !(isFocused() && notificationsView.isShowing())) {
+            unread = Math.min(50, unread + 1);
+            homeView.setUnread(unread);
+        }
         while (notificationHistory.size() > 50) {
             notificationHistory.remove(notificationHistory.size() - 1);
         }
@@ -1243,6 +1037,8 @@ public class MainFrame extends JFrame {
 
     private void clearNotificationHistory() {
         notificationHistory.clear();
+        unread = 0;
+        homeView.setUnread(0);
         notificationsView.renderItems(java.util.Collections.emptyList());
         if (homeView != null) {
             homeView.updatePhoneNotifications(java.util.Collections.emptyList());
@@ -1260,6 +1056,7 @@ public class MainFrame extends JFrame {
             desktopNotificationMonitor.stop();
         }
         remoteGamepadView.setShowLatency(updated.showLatency());
+        homeView.setLatency(-1, updated.showLatency());
         if (updated.showLatency() && transport.getState().connected()) {
             latencyPillWanted = true;
             updateLatencyPillVisibility();
@@ -1301,15 +1098,6 @@ public class MainFrame extends JFrame {
         }
     }
 
-    private void copyPairingCode(String code) {
-        try {
-            clipboardService.writeSystemText(code);
-            setFeedback("Eşleştirme kodu panoya kopyalandı: " + code);
-        } catch (Exception ex) {
-            setFeedback("Kod kopyalanamadı: " + ex.getMessage());
-        }
-    }
-
     private void copyToSystemClipboard(String text) {
         try {
             clipboardService.writeSystemText(text);
@@ -1331,20 +1119,9 @@ public class MainFrame extends JFrame {
                 new EmptyBorder(18, 22, 18, 22)
         ));
 
-        JLabel title = new JLabel("Bağlantıyı Kes");
-        title.setFont(Theme.FONT_SECTION);
-        title.setForeground(Theme.TEXT_PRIMARY);
-
-        JLabel message = new JLabel("Telefon bağlantısını kesmek istediğine emin misin?");
+        JLabel message = new JLabel("Tekrar bağlanmak için telefonunu kullanman gerekecek.");
         message.setFont(Theme.FONT_BODY);
         message.setForeground(Theme.TEXT_SECONDARY);
-
-        JPanel body = new JPanel();
-        body.setOpaque(false);
-        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-        body.add(title);
-        body.add(Box.createVerticalStrut(6));
-        body.add(message);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
@@ -1352,7 +1129,7 @@ public class MainFrame extends JFrame {
         StyledButton cancelBtn = new StyledButton("İptal", Theme.BG_CARD, Theme.BG_CARD_ALT, Theme.TEXT_PRIMARY, 10, Theme.FONT_BODY_BOLD);
         cancelBtn.addActionListener(e -> dialog.dispose());
 
-        StyledButton confirmBtn = new StyledButton("Evet, Kes", Theme.DANGER, Theme.DANGER_HOVER, Color.WHITE, 10, Theme.FONT_BODY_BOLD);
+        StyledButton confirmBtn = new StyledButton("Bağlantıyı kes", Theme.DANGER_HOVER, Theme.DANGER_HOVER.darker(), Theme.TEXT_PRIMARY, 10, Theme.FONT_BODY_BOLD);
         confirmBtn.addActionListener(e -> {
             dialog.dispose();
             transport.disconnect();
@@ -1361,7 +1138,8 @@ public class MainFrame extends JFrame {
         actions.add(cancelBtn);
         actions.add(confirmBtn);
 
-        root.add(body, BorderLayout.CENTER);
+        root.add(Karo.hero("Bağlantıyı kes", "Telefonunla veri paylaşımı duracak.", "pair"), BorderLayout.NORTH);
+        root.add(message, BorderLayout.CENTER);
         root.add(actions, BorderLayout.SOUTH);
 
         dialog.setContentPane(root);
@@ -1377,7 +1155,15 @@ public class MainFrame extends JFrame {
     }
 
     private void setFeedback(String message) {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(() -> setFeedback(message));
+            return;
+        }
+        if (feedbackBox == null || !isShowing() || message == null || message.isBlank()) return;
         feedbackLabel.setText(message);
+        positionFeedback();
+        feedbackBox.setVisible(true);
+        feedbackTimer.restart();
         feedbackLabel.setToolTipText(message);
     }
 
@@ -1634,8 +1420,8 @@ public class MainFrame extends JFrame {
             int w = getWidth();
             int h = getHeight();
             if (hovered) {
-                g2.setColor(kind == Kind.CLOSE ? new Color(190, 38, 46, 210) : Theme.RAIL_HOVER_BG);
-                g2.fillRoundRect(4, 5, w - 8, h - 10, 8, 8);
+                g2.setColor(kind == Kind.CLOSE ? new Color(190, 38, 46, 210) : Theme.CONTROL_HOVER);
+                g2.fillOval(4, 2, w - 8, h - 4);
             }
 
             g2.setColor(hovered && kind == Kind.CLOSE ? Color.WHITE : (hovered ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY));
@@ -1688,26 +1474,6 @@ public class MainFrame extends JFrame {
         UiZoom.apply(rootPanel, clamped);
 
         float scale = Theme.getScale();
-        if (windowTitleBar != null) {
-            windowTitleBar.setPreferredSize(new Dimension(0, Math.round(38 * scale)));
-        }
-        if (titleLogoSlot != null) {
-            titleLogoSlot.setPreferredSize(new Dimension(Math.round(60 * scale), Math.round(38 * scale)));
-        }
-        if (leftRailPanel != null) {
-            int baseW = sidebarExpanded ? 192 : 60;
-            leftRailPanel.setPreferredSize(new Dimension(Math.round(baseW * scale), 0));
-        }
-        if (sidebarToggleBtn != null) {
-            sidebarToggleBtn.setUiScale(scale);
-        }
-        if (titleZoomLabel != null && titleZoomPill != null) {
-            titleZoomLabel.setText("%" + clamped);
-            titleZoomPill.setVisible(clamped != 100);
-        }
-        if (footerZoomLabel != null) {
-            footerZoomLabel.setText("%" + clamped);
-        }
         rootPanel.revalidate();
         rootPanel.repaint();
         updateResponsiveChrome();
@@ -1737,70 +1503,53 @@ public class MainFrame extends JFrame {
             return;
         }
         float scale = Math.max(0.85f, Theme.getScale());
-        if (userPrefersSidebarExpanded) {
-            int collapseThreshold = Math.round(770 * scale);
-            int expandThreshold = Math.round(810 * scale);
-            if (!autoCollapsedSidebar && winW < collapseThreshold) {
-                autoCollapsedSidebar = true;
-                applySidebarVisualState(false);
-            } else if (autoCollapsedSidebar && winW >= expandThreshold) {
-                autoCollapsedSidebar = false;
-                applySidebarVisualState(true);
-            }
-        }
-        if (paletteHintLabel != null) {
-            paletteHintLabel.setText(winW < Math.round(690 * scale) ? "Ctrl+K" : "Ctrl+K Komutlar");
-        }
+        boolean compact = winW < 810 * scale;
+        brandButton.setText(compact ? "" : "AgaBridge");
+        statusTextLabel.setVisible(!compact);
+        statusDotLabel.setToolTipText(statusPill.getToolTipText());
+        int maxWidth = Math.round(205 * scale);
+        statusTextLabel.setPreferredSize(null);
+        Dimension d = statusTextLabel.getPreferredSize();
+        if (d.width > maxWidth) statusTextLabel.setPreferredSize(new Dimension(maxWidth, d.height));
+        topDisconnectBtn.setText(compact ? "Kes" : "Bağlantıyı kes");
+        positionFeedback();
         updateLatencyPillVisibility();
     }
 
     private void updateLatencyPillVisibility() {
-        if (latencyPill == null) {
-            return;
-        }
-        if (!latencyPillWanted) {
-            latencyPill.setVisible(false);
-            return;
-        }
-        int workspaceW = contentPanel != null && contentPanel.getWidth() > 0
-                ? contentPanel.getWidth()
-                : Math.max(300, getWidth() - (leftRailPanel != null ? leftRailPanel.getWidth() : 60));
-        boolean fits = workspaceW >= Math.round(445 * Math.max(0.85f, Theme.getScale()));
-        latencyPill.setVisible(fits);
+        latencyPill.setVisible(latencyPillWanted && getWidth() >= Theme.scaled(700));
     }
 
-    private void toggleSidebarExpanded() {
-        setSidebarExpanded(!sidebarExpanded, true);
+    private void showPages() {
+        JPopupMenu popup = buildPagesPopup();
+        popup.show(pagesButton, pagesButton.getWidth() - popup.getPreferredSize().width, pagesButton.getHeight() + 5);
     }
 
-    private void setSidebarExpanded(boolean expanded, boolean persist) {
-        this.userPrefersSidebarExpanded = expanded;
-        this.autoCollapsedSidebar = false;
-        applySidebarVisualState(expanded);
-        if (persist) {
-            this.currentSettings = currentSettings.withSidebarExpanded(expanded);
-            settingsView.applySettings(currentSettings);
-            persistUiPreference(expanded ? "Sol menü genişletildi." : "Sol menü daraltıldı.");
+    private JPopupMenu buildPagesPopup() {
+        JPopupMenu popup = new JPopupMenu();
+        popup.setBackground(Theme.BG_SHELL);
+        popup.setBorder(new EmptyBorder(10, 10, 10, 10));
+        JPanel grid = Karo.panel(new java.awt.GridLayout(4, 2, 8, 8));
+        String[] icons = {"mark", "clip", "files", "alerts", "screen", "mouse", "game", "tune"};
+        for (int i = 0; i < PAGES.length; i++) {
+            String page = PAGES[i];
+            String icon = icons[i];
+            JButton item = chromeButton(PAGE_TITLES[i], PAGE_TITLES[i] + "  ·  Ctrl+" + (i+1), () -> {
+                popup.setVisible(false);
+                switchPage(page);
+            });
+            item.setHorizontalAlignment(JButton.LEFT);
+            item.setIcon(new javax.swing.Icon() {
+                public int getIconWidth() { return Theme.scaled(32); }
+                public int getIconHeight() { return Theme.scaled(34); }
+                public void paintIcon(Component c, Graphics g, int x, int y) {
+                    Karo.paintArt((Graphics2D)g, icon, x, y, getIconWidth()-4, getIconHeight());
+                }
+            });
+            grid.add(item);
         }
-    }
-
-    private void applySidebarVisualState(boolean expanded) {
-        this.sidebarExpanded = expanded;
-        for (RailIconButton btn : railButtons) {
-            btn.setExpanded(expanded);
-        }
-        if (sidebarToggleBtn != null) {
-            sidebarToggleBtn.setExpanded(expanded);
-        }
-        if (leftRailPanel != null) {
-            leftRailPanel.setPreferredSize(new Dimension(Math.round((expanded ? 192 : 60) * Theme.getScale()), 0));
-            leftRailPanel.revalidate();
-            leftRailPanel.repaint();
-        }
-        if (rootPanel != null) {
-            rootPanel.revalidate();
-            rootPanel.repaint();
-        }
+        popup.add(grid);
+        return popup;
     }
 
     private void toggleAlwaysOnTopPref() {
@@ -1835,17 +1584,7 @@ public class MainFrame extends JFrame {
             return;
         }
         JPopupMenu popup = buildDarkViewPopup();
-        popup.show(viewMenuBtn, 0, viewMenuBtn.getHeight() + 4);
-    }
-
-    private void showViewMenuAtFooter() {
-        if (footerZoomLabel == null) {
-            showViewMenu();
-            return;
-        }
-        JPopupMenu popup = buildDarkViewPopup();
-        Dimension pref = popup.getPreferredSize();
-        popup.show(footerZoomLabel, -Math.max(0, pref.width - footerZoomLabel.getWidth()), -pref.height - 6);
+        popup.show(viewMenuBtn, viewMenuBtn.getWidth()-popup.getPreferredSize().width, viewMenuBtn.getHeight() + 4);
     }
 
     private JPopupMenu buildDarkViewPopup() {
@@ -1860,6 +1599,7 @@ public class MainFrame extends JFrame {
         stack.setBackground(Theme.BG_CARD);
         stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
 
+        stack.add(Karo.hero("Görünüm", "", "tune"));
         stack.add(new PopupRow("Yakınlaştır  (%" + currentZoomPercent + ")", "Ctrl +", false, false, () -> {
             popup.setVisible(false);
             adjustZoom(UiZoom.STEP_PERCENT);
@@ -1875,9 +1615,9 @@ public class MainFrame extends JFrame {
 
         stack.add(buildPopupSeparator());
 
-        stack.add(new PopupRow("Geniş Sol Menü", "Ctrl+B", true, sidebarExpanded, () -> {
+        stack.add(new PopupRow("Sayfalar", "Ctrl+B", false, false, () -> {
             popup.setVisible(false);
-            toggleSidebarExpanded();
+            showPages();
         }));
         stack.add(new PopupRow("Her Zaman Üstte", "Ctrl+T", true, alwaysOnTopPref, () -> {
             popup.setVisible(false);
@@ -1891,6 +1631,9 @@ public class MainFrame extends JFrame {
             openCommandPalette();
         }));
 
+        for (Component row : stack.getComponents()) {
+            if (row instanceof JComponent entry) entry.setAlignmentX(Component.LEFT_ALIGNMENT);
+        }
         popup.add(stack);
         return popup;
     }
@@ -1909,19 +1652,16 @@ public class MainFrame extends JFrame {
 
     private void openCommandPalette() {
         List<ActionItem> items = new ArrayList<>();
-        items.add(new ActionItem("Ana Merkez", "Sayfa", "Ctrl+1", () -> switchPage(PAGE_HOME)));
-        items.add(new ActionItem("Panolar", "Sayfa", "Ctrl+2", () -> switchPage(PAGE_CLIPBOARD)));
-        items.add(new ActionItem("Dosya Aktarımı", "Sayfa", "Ctrl+3", () -> switchPage(PAGE_FILES)));
-        items.add(new ActionItem("Bildirimler", "Sayfa", "Ctrl+4", () -> switchPage(PAGE_NOTIFICATIONS)));
-        items.add(new ActionItem("Ekran Yansıtma", "Sayfa", "Ctrl+5", () -> switchPage(PAGE_SCREEN)));
-        items.add(new ActionItem("Uzak Fare", "Sayfa", "Ctrl+6", () -> switchPage(PAGE_MOUSE)));
-        items.add(new ActionItem("Oyun Kolu", "Sayfa", "Ctrl+7", () -> switchPage(PAGE_GAMEPAD)));
-        items.add(new ActionItem("Ayarlar", "Sayfa", "Ctrl+8 / Ctrl+,", () -> switchPage(PAGE_SETTINGS)));
+        for (int i = 0; i < PAGES.length; i++) {
+            String page = PAGES[i];
+            String shortcut = PAGE_SETTINGS.equals(page) ? "Ctrl+8 / Ctrl+," : "Ctrl+" + (i + 1);
+            items.add(new ActionItem(PAGE_TITLES[i], "Sayfa", shortcut, () -> switchPage(page)));
+        }
 
         items.add(new ActionItem("Görünümü Yakınlaştır (+%10)", "Görünüm", "Ctrl++", () -> adjustZoom(UiZoom.STEP_PERCENT)));
         items.add(new ActionItem("Görünümü Uzaklaştır (-%10)", "Görünüm", "Ctrl+-", () -> adjustZoom(-UiZoom.STEP_PERCENT)));
         items.add(new ActionItem("Görünüm Varsayılan (%100)", "Görünüm", "Ctrl+0", () -> applyZoomPercent(100, true)));
-        items.add(new ActionItem(sidebarExpanded ? "Sol Menüyü Daralt" : "Sol Menüyü Genişlet", "Görünüm", "Ctrl+B", this::toggleSidebarExpanded));
+        items.add(new ActionItem("Sayfalar", "Görünüm", "Ctrl+B", this::showPages));
         items.add(new ActionItem(alwaysOnTopPref ? "Her Zaman Üstte: Kapat" : "Her Zaman Üstte: Aç", "Pencere", "Ctrl+T", this::toggleAlwaysOnTopPref));
 
         items.add(new ActionItem("Masaüstü Panosunu Gönder", "Aksiyon", "", this::sendCurrentDesktopClipboard));
@@ -1946,15 +1686,14 @@ public class MainFrame extends JFrame {
         bindKey(im, am, KeyStroke.getKeyStroke(KeyEvent.VK_0, ctrl), "zoomReset", () -> applyZoomPercent(100, true));
         bindKey(im, am, KeyStroke.getKeyStroke(KeyEvent.VK_NUMPAD0, ctrl), "zoomResetNum", () -> applyZoomPercent(100, true));
 
-        String[] pages = {PAGE_HOME, PAGE_CLIPBOARD, PAGE_FILES, PAGE_NOTIFICATIONS, PAGE_SCREEN, PAGE_MOUSE, PAGE_GAMEPAD, PAGE_SETTINGS};
-        for (int i = 0; i < pages.length; i++) {
-            final String targetPage = pages[i];
+        for (int i = 0; i < PAGES.length; i++) {
+            final String targetPage = PAGES[i];
             bindKey(im, am, KeyStroke.getKeyStroke(KeyEvent.VK_1 + i, ctrl), "page_" + i, () -> switchPage(targetPage));
             bindKey(im, am, KeyStroke.getKeyStroke(KeyEvent.VK_NUMPAD1 + i, ctrl), "pageNum_" + i, () -> switchPage(targetPage));
         }
 
         bindKey(im, am, KeyStroke.getKeyStroke(KeyEvent.VK_COMMA, ctrl), "pageSettingsComma", () -> switchPage(PAGE_SETTINGS));
-        bindKey(im, am, KeyStroke.getKeyStroke(KeyEvent.VK_B, ctrl), "toggleSidebar", this::toggleSidebarExpanded);
+        bindKey(im, am, KeyStroke.getKeyStroke(KeyEvent.VK_B, ctrl), "showPages", this::showPages);
         bindKey(im, am, KeyStroke.getKeyStroke(KeyEvent.VK_T, ctrl), "toggleOnTop", this::toggleAlwaysOnTopPref);
         bindKey(im, am, KeyStroke.getKeyStroke(KeyEvent.VK_K, ctrl), "commandPalette", this::openCommandPalette);
     }
@@ -1967,148 +1706,6 @@ public class MainFrame extends JFrame {
                 r.run();
             }
         });
-    }
-
-    private static final class TitleMenuButton extends JButton {
-        private boolean hovered = false;
-
-        TitleMenuButton(String text) {
-            super(text);
-            setFont(Theme.FONT_SMALL_BOLD);
-            setForeground(Theme.TEXT_SECONDARY);
-            setFocusPainted(false);
-            setBorderPainted(false);
-            setContentAreaFilled(false);
-            setOpaque(false);
-            setMargin(new Insets(3, 10, 3, 22));
-            setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
-            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseEntered(MouseEvent e) {
-                    hovered = true;
-                    setForeground(Theme.TEXT_PRIMARY);
-                    repaint();
-                }
-
-                @Override
-                public void mouseExited(MouseEvent e) {
-                    hovered = false;
-                    setForeground(Theme.TEXT_SECONDARY);
-                    repaint();
-                }
-            });
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            if (hovered) {
-                g2.setColor(Theme.RAIL_HOVER_BG);
-                g2.fillRoundRect(0, 2, getWidth(), getHeight() - 4, 8, 8);
-            }
-            g2.dispose();
-            super.paintComponent(g);
-
-            Graphics2D cg = (Graphics2D) g.create();
-            cg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            cg.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-            cg.setColor(hovered ? Theme.TEXT_PRIMARY : Theme.TEXT_MUTED);
-            cg.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            int cx = getWidth() - Math.max(10, Theme.scaled(11));
-            int cy = getHeight() / 2 + 1;
-            int s = Math.max(3, Theme.scaled(3));
-            cg.drawLine(cx - s, cy - s / 2, cx, cy + s / 2 + 1);
-            cg.drawLine(cx, cy + s / 2 + 1, cx + s, cy - s / 2);
-            cg.dispose();
-        }
-    }
-
-    private static final class SidebarToggleButton extends JButton {
-        private boolean expanded = false;
-        private boolean hovered = false;
-        private float uiScale = 1.0f;
-
-        SidebarToggleButton() {
-            setFocusPainted(false);
-            setBorderPainted(false);
-            setContentAreaFilled(false);
-            setOpaque(false);
-            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            updateBounds();
-            addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseEntered(MouseEvent e) {
-                    hovered = true;
-                    repaint();
-                }
-
-                @Override
-                public void mouseExited(MouseEvent e) {
-                    hovered = false;
-                    repaint();
-                }
-            });
-        }
-
-        void setExpanded(boolean expanded) {
-            this.expanded = expanded;
-            setToolTipText(expanded ? "Menüyü daralt (Ctrl+B)" : "Menüyü genişlet (Ctrl+B)");
-            updateBounds();
-            revalidate();
-            repaint();
-        }
-
-        void setUiScale(float uiScale) {
-            this.uiScale = Math.max(0.85f, Math.min(1.40f, uiScale));
-            updateBounds();
-            revalidate();
-            repaint();
-        }
-
-        private void updateBounds() {
-            int baseW = expanded ? 172 : 40;
-            Dimension d = new Dimension(Math.round(baseW * uiScale), Math.round(32 * uiScale));
-            setPreferredSize(d);
-            setMinimumSize(d);
-            setMaximumSize(d);
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-
-            int w = getWidth();
-            int h = getHeight();
-            if (hovered) {
-                g2.setColor(Theme.RAIL_HOVER_BG);
-                g2.fillRoundRect(1, 1, w - 2, h - 2, Math.round(10 * uiScale), Math.round(10 * uiScale));
-            }
-
-            g2.setColor(hovered ? Theme.TEXT_PRIMARY : Theme.TEXT_MUTED);
-            g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-
-            int cx = expanded ? Math.round(23 * uiScale) : (w / 2);
-            int cy = h / 2;
-            int s = Math.round(4 * uiScale);
-            if (expanded) {
-                g2.drawLine(cx + s / 2, cy - s, cx - s / 2, cy);
-                g2.drawLine(cx - s / 2, cy, cx + s / 2, cy + s);
-                g2.setFont(Theme.FONT_SMALL);
-                java.awt.FontMetrics fm = g2.getFontMetrics();
-                int textX = Math.round(44 * uiScale);
-                int textY = (h - fm.getHeight()) / 2 + fm.getAscent();
-                g2.drawString("Menüyü Daralt", textX, textY);
-            } else {
-                g2.drawLine(cx - s / 2, cy - s, cx + s / 2, cy);
-                g2.drawLine(cx + s / 2, cy, cx - s / 2, cy + s);
-            }
-            g2.dispose();
-        }
     }
 
     private static final class PopupRow extends JPanel {

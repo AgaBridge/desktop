@@ -16,13 +16,10 @@ import java.awt.FlowLayout;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.RenderingHints;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Ellipse2D;
@@ -35,7 +32,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import javax.imageio.ImageIO;
-import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -43,16 +39,15 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.SwingConstants;
-import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 
 /**
- * Ana Merkez ekrani: bagli degilken Wi-Fi ve Bluetooth QR eslestirme ekranini,
- * bagliyken Bento duzenli canli medya, son pano, hizli erisim ve bildirim merkezini gosterir.
+ * Karo ana ekranı ve bağlantıya göre eşleştirme veya canlı kontrol paneli.
  */
 public class HomeView extends JPanel {
+    private final KaroPages pages = new KaroPages();
+    private final KaroPanel tiles;
     private static final String CARD_QR = "QR";
     private static final String CARD_BT = "BT";
     private static final String CARD_CONNECTED = "CONNECTED";
@@ -60,22 +55,12 @@ public class HomeView extends JPanel {
     private static final String BT_QR_READY = "BT_QR_READY";
     private static final String BT_QR_WAIT = "BT_QR_WAIT";
 
-    private enum TileKind {
-        SCREEN,
-        MOUSE,
-        GAMEPAD,
-        FILES,
-        CLIPBOARD,
-        NOTIFICATIONS
-    }
-
     private final Runnable openClipboardAction;
     private final Runnable openFilesAction;
     private final Runnable openNotificationsAction;
     private final Runnable openScreenAction;
     private final Runnable openMouseAction;
     private final Runnable openGamepadAction;
-    private final Consumer<ConnectionMode> onModeSelected;
     private final Runnable onRegeneratePairing;
     private final Consumer<String> onCopyText;
     private final Runnable onSendDesktopClipboard;
@@ -89,60 +74,34 @@ public class HomeView extends JPanel {
     private String lastBtAddress = "";
     private ClipboardItem latestClipboardItem;
 
-    private JPanel headerPanel;
-    private JPanel headerTitleBox;
-    private JPanel headerModeWrap;
-    private JLabel headerTitleLabel;
-    private JLabel headerSubLabel;
-    private SegmentedControl modeSwitcher;
-    private boolean headerStacked = false;
-    private CardLayout modeCards;
-    private JPanel modePanel;
+    private final CardLayout modeCards = new CardLayout();
+    private final JPanel modePanel = Karo.panel(modeCards);
+    private final JLabel device = Karo.label("", Theme.FONT_TITLE, Theme.TEXT_PRIMARY);
+    private final JLabel connection = Karo.label("● Bağlı", Theme.FONT_BODY_BOLD, Theme.SUCCESS);
+    private final JLabel connectionValue = Karo.label("—", Theme.FONT_BODY_BOLD, Theme.TEXT_PRIMARY);
+    private final JLabel batteryValue = Karo.label("—", Theme.FONT_BODY_BOLD, Theme.TEXT_PRIMARY);
+    private final JLabel latencyValue = Karo.label("—", Theme.FONT_BODY_BOLD, Theme.TEXT_PRIMARY);
+    private final JLabel transferValue = Karo.label("Yok", Theme.FONT_BODY_BOLD, Theme.TEXT_PRIMARY);
+    private final JLabel screenHint = Karo.label("Ekran yansıtma için Wi-Fi gerekli", Theme.FONT_SMALL, Theme.WARNING);
+    private JLabel recentNotifsTitle;
+    private Runnable chooseFileAction;
+    private final JLabel status = Karo.label("", Theme.FONT_SMALL, Theme.TEXT_MUTED);
+    private final JLabel endpointLabel = Karo.label("", Theme.FONT_BODY, Theme.TEXT_SECONDARY);
+    private final JLabel pairingCodeLabel = Karo.label("", Theme.monoFont(java.awt.Font.BOLD, 36), Theme.ACCENT);
+    private final QrCodePanel qrCodePanel = new QrCodePanel("agabridge://pair", 262);
+    private final QrCodePanel btQrCodePanel = new QrCodePanel("agabridge://pair?mode=bt", 262);
+    private final CardLayout btQrCards = new CardLayout();
+    private final JPanel btQrSlotPanel = Karo.panel(btQrCards);
+    private final JLabel btQrCaptionLabel = Karo.label("", Theme.FONT_SMALL, Theme.TEXT_SECONDARY);
+    private final JLabel btQrWaitTitleLabel = Karo.label("", Theme.FONT_SECTION, Theme.TEXT_PRIMARY);
+    private final JLabel btStatusTextLabel = Karo.label("", Theme.FONT_SMALL, Theme.TEXT_MUTED);
+    private final JLabel btStatusDotLabel = Karo.label("●", Theme.FONT_SMALL, Theme.WARNING);
+    private final SegmentedControl modeSwitcher;
+    private final StyledButton heroScreenBtn = new StyledButton("Ekranı yansıt", Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG);
+    private final JScrollPane dashboard;
+    private final JPanel instructions = Karo.panel(new CardLayout());
 
-    private QrCodePanel qrCodePanel;
-    private JLabel pairingCodeLabel;
-    private JLabel endpointLabel;
-
-    private CardLayout btQrCards;
-    private JPanel btQrSlotPanel;
-    private QrCodePanel btQrCodePanel;
-    private JLabel btQrCaptionLabel;
-    private JLabel btQrWaitTitleLabel;
-    private JLabel btPairingCodeLabel;
-    private JLabel btStatusDotLabel;
-    private JLabel btStatusTextLabel;
-
-    private JLabel statusDotLabel;
-    private JLabel statusSummaryLabel;
-    private JLabel latestSnippetLabel;
-
-    // Bento Hero Baglanti Karti
-    private RoundedPanel heroBar;
-    private JPanel heroLeftPanel;
-    private JPanel heroRightPanel;
-    private JLabel heroDeviceLabel;
-    private RoundedPanel heroTransportPill;
-    private JLabel heroTransportLabel;
-    private StyledButton heroScreenBtn;
-
-    // Responsive Bento kaplari
-    private JScrollPane bentoScrollPane;
-    private JPanel bentoColumnsPanel;
-    private JPanel bentoLeftCol;
-    private JPanel bentoRightCol;
-    private RoundedPanel lastClipCardPanel;
-    private JPanel quickTilesGrid;
-    private RoundedPanel notifsCardPanel;
-    private RoundedPanel btContainerPanel;
-    private JPanel btLeftQrCol;
-    private JPanel btRightCol;
-    private boolean isConnectedState = false;
-    private boolean bentoSingleColumn = false;
-    private boolean heroStacked = false;
-    private int quickTileCols = 3;
-    private boolean btStacked = false;
-
-    // Bento Zengin Medya Karti Bilesenleri
+    // Medya
     private HeroMediaCard mediaCard;
     private AlbumArtView albumArtView;
     private JLabel mediaBadgeDot;
@@ -156,14 +115,14 @@ public class HomeView extends JPanel {
     private JPanel mediaControlsPanel;
     private CircleMediaButton mediaPlayPauseBtn;
 
-    // Bento Son Pano Karti Bilesenleri
+    // Son pano
     private RoundedPanel lastClipSourceBadge;
     private JLabel lastClipSourceLabel;
     private JLabel lastClipTimeLabel;
     private JLabel lastClipBodyLabel;
     private StyledButton lastClipCopyBtn;
 
-    // Bento Bildirim Karti Bilesenleri
+    // Bildirimler
     private JPanel recentNotifsList;
 
     private boolean mediaActive = false;
@@ -180,6 +139,7 @@ public class HomeView extends JPanel {
             Runnable openScreenAction,
             Runnable openMouseAction,
             Runnable openGamepadAction,
+            Runnable openSettingsAction,
             Consumer<ConnectionMode> onModeSelected,
             Runnable onRegeneratePairing,
             Consumer<String> onCopyText,
@@ -189,11 +149,11 @@ public class HomeView extends JPanel {
     ) {
         this.openClipboardAction = openClipboardAction;
         this.openFilesAction = openFilesAction;
+        this.chooseFileAction = openFilesAction;
         this.openNotificationsAction = openNotificationsAction;
         this.openScreenAction = openScreenAction;
         this.openMouseAction = openMouseAction;
         this.openGamepadAction = openGamepadAction;
-        this.onModeSelected = onModeSelected;
         this.onRegeneratePairing = onRegeneratePairing;
         this.onCopyText = onCopyText;
         this.onSendDesktopClipboard = onSendDesktopClipboard;
@@ -201,332 +161,209 @@ public class HomeView extends JPanel {
         this.onMediaCommand = onMediaCommand;
 
         setOpaque(false);
-        setLayout(new BorderLayout(0, 14));
-        setBorder(new EmptyBorder(20, 26, 18, 26));
+        setLayout(new BorderLayout());
+        add(pages);
+        setBorder(new EmptyBorder(4, 22, 20, 22));
+        modeSwitcher = new SegmentedControl(List.of("Wi-Fi", "Bluetooth"),
+                index -> onModeSelected.accept(index == 0 ? ConnectionMode.QR_WIFI : ConnectionMode.BLUETOOTH));
+        dashboard = buildDashboard();
+        modePanel.add(buildPairing(), CARD_QR);
+        modePanel.add(dashboard, CARD_CONNECTED);
+        tiles = new KaroPanel(() -> {
+            pages.select("details");
+            dashboard.getVerticalScrollBar().setValue(0);
+        }, openFilesAction, openClipboardAction, openScreenAction, openMouseAction,
+                openGamepadAction, openNotificationsAction, openSettingsAction, () -> onMediaCommand.accept("PLAY_PAUSE"));
+        pages.add(Karo.scroll(tiles), "tiles");
+        pages.select("tiles");
 
-        add(buildHeader(), BorderLayout.NORTH);
-        add(buildCenter(), BorderLayout.CENTER);
-        add(buildFooter(), BorderLayout.SOUTH);
+        JPanel details = Karo.panel(new BorderLayout(0, 12));
+        JPanel heading = Karo.panel(new BorderLayout());
+        StyledButton back = new StyledButton("‹  Ana sayfa", Theme.BG_CARD, Theme.BG_CARD_ALT, Theme.ACCENT);
+        back.addActionListener(e -> showTiles());
+        heading.add(back, BorderLayout.WEST);
+        heading.add(modeSwitcher, BorderLayout.EAST);
+        status.setHorizontalAlignment(JLabel.CENTER);
+        heading.add(status);
+        details.add(heading, BorderLayout.NORTH);
+        details.add(modePanel);
+        pages.add(details, "details");
         updateLatestItem(null);
-
+        updatePhoneNotifications(List.of());
         mediaTickTimer = new Timer(1000, e -> tickMediaProgress());
-        mediaTickTimer.setRepeats(true);
+    }
 
-        addComponentListener(new ComponentAdapter() {
-            @Override
-            public void componentResized(ComponentEvent e) {
-                applyResponsiveLayout();
-            }
+    void setUnread(int count) {
+        tiles.setUnread(count);
+        if (recentNotifsTitle != null) {
+            recentNotifsTitle.setText(count > 0 ? "Son bildirimler · " + count + " yeni" : "Son bildirimler");
+        }
+    }
 
-            @Override
-            public void componentShown(ComponentEvent e) {
-                applyResponsiveLayout();
-            }
-        });
+    void setTransfer(int progress) {
+        tiles.setTransfer(progress);
+        transferValue.setText(progress < 0 ? "Yok" : "%" + Math.min(100, progress));
+    }
+
+    void setBattery(int percent) {
+        tiles.setBattery(percent);
+        batteryValue.setText(percent < 0 ? "—" : "%" + percent);
+        batteryValue.setToolTipText(percent < 0 ? "Telefondan henüz pil bilgisi gelmedi" : null);
+    }
+
+    void setLatency(double milliseconds, boolean enabled) {
+        latencyValue.setText(!enabled ? "Kapalı" : milliseconds < 0 ? "—"
+                : String.format(Locale.forLanguageTag("tr-TR"), "%.1f ms", milliseconds));
+    }
+
+    void setChooseFileAction(Runnable action) {
+        chooseFileAction = action;
+    }
+
+    public void showTiles() {
+        pages.select("tiles");
     }
 
     public void refreshResponsiveLayout() {
-        applyResponsiveLayout();
-    }
-
-    private void applyResponsiveLayout() {
-        int hostW = getWidth();
-        if (hostW <= 0) {
-            return;
-        }
-        float scale = Math.max(0.85f, Theme.getScale());
-        int contentW = Math.max(260, hostW - 52);
-
-        // 0. Baslik: bagli degilken dar alanda sekme seciciyi alta indir.
-        if (headerPanel != null && headerTitleBox != null && headerModeWrap != null) {
-            boolean wantHeaderStack = modeSwitcher != null && modeSwitcher.isVisible() && contentW < Math.round(520 * scale);
-            if (wantHeaderStack != headerStacked) {
-                headerStacked = wantHeaderStack;
-                headerPanel.removeAll();
-                if (headerStacked) {
-                    headerPanel.setLayout(new BorderLayout(0, 8));
-                    headerModeWrap.setLayout(new FlowLayout(FlowLayout.LEFT, 0, 0));
-                    headerPanel.add(headerTitleBox, BorderLayout.NORTH);
-                    headerPanel.add(headerModeWrap, BorderLayout.SOUTH);
-                } else {
-                    headerPanel.setLayout(new BorderLayout(12, 0));
-                    headerModeWrap.setLayout(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-                    headerPanel.add(headerTitleBox, BorderLayout.CENTER);
-                    headerPanel.add(headerModeWrap, BorderLayout.EAST);
-                }
-                headerPanel.revalidate();
-            }
-        }
-
-        // 1. Alt footer'daki 'Son pano' ozetini bagli modda (zaten Son Pano karti var) veya dar pencerede gizle.
-        if (latestSnippetLabel != null) {
-            latestSnippetLabel.setVisible(!isConnectedState && contentW >= Math.round(620 * scale));
-        }
-
-        // 2. Hero karti: dar alanda cihaz rozetleri ustte, butonlar altta 2 satir olsun.
-        if (heroBar != null && heroLeftPanel != null && heroRightPanel != null) {
-            boolean wantHeroStack = contentW < Math.round(500 * scale);
-            if (wantHeroStack != heroStacked) {
-                heroStacked = wantHeroStack;
-                heroBar.removeAll();
-                if (heroStacked) {
-                    heroBar.setLayout(new BorderLayout(0, 8));
-                    heroRightPanel.setLayout(new WrapLayout(FlowLayout.LEFT, 8, 2));
-                    heroBar.add(heroLeftPanel, BorderLayout.NORTH);
-                    heroBar.add(heroRightPanel, BorderLayout.SOUTH);
-                } else {
-                    heroBar.setLayout(new BorderLayout(12, 0));
-                    heroRightPanel.setLayout(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-                    heroBar.add(heroLeftPanel, BorderLayout.CENTER);
-                    heroBar.add(heroRightPanel, BorderLayout.EAST);
-                }
-                heroBar.revalidate();
-            }
-        }
-
-        // 3. Bento 2-sutun <-> 1-sutun responsive gecisi.
-        if (bentoColumnsPanel != null && bentoLeftCol != null && bentoRightCol != null) {
-            boolean wantSingle = contentW < Math.round(550 * scale);
-            if (wantSingle != bentoSingleColumn) {
-                bentoSingleColumn = wantSingle;
-                rebuildBentoColumns();
-            }
-        }
-
-        // 4. Hizli Karolar sutun sayisi: geniste 3x2, daralinca 2x3 (metin kesilmesini tamamen onler).
-        if (quickTilesGrid != null) {
-            int tileAreaW = bentoSingleColumn ? contentW : Math.round(contentW * 0.46f);
-            int desiredCols = (tileAreaW < Math.round(415 * scale)) ? 2 : 3;
-            if (desiredCols != quickTileCols) {
-                quickTileCols = desiredCols;
-                quickTilesGrid.setLayout(new GridLayout(0, desiredCols, 10, 10));
-                quickTilesGrid.revalidate();
-            }
-        }
-
-        // 5. Bluetooth karti: dar pencerede QR uste, bilgi alta gecsin.
-        if (btContainerPanel != null && btLeftQrCol != null && btRightCol != null) {
-            boolean wantBtStack = contentW < Math.round(515 * scale);
-            if (wantBtStack != btStacked) {
-                btStacked = wantBtStack;
-                btContainerPanel.removeAll();
-                if (btStacked) {
-                    btContainerPanel.setLayout(new BorderLayout(0, 16));
-                    btContainerPanel.add(btLeftQrCol, BorderLayout.NORTH);
-                    btContainerPanel.add(btRightCol, BorderLayout.CENTER);
-                } else {
-                    btContainerPanel.setLayout(new BorderLayout(24, 0));
-                    btContainerPanel.add(btLeftQrCol, BorderLayout.WEST);
-                    btContainerPanel.add(btRightCol, BorderLayout.CENTER);
-                }
-                btContainerPanel.revalidate();
-            }
-        }
-
         revalidate();
         repaint();
     }
 
-    private void rebuildBentoColumns() {
-        bentoColumnsPanel.removeAll();
-        bentoLeftCol.removeAll();
-        bentoRightCol.removeAll();
+    private JScrollPane buildPairing() {
+        JPanel code = Karo.card(new BorderLayout(0, 12));
+        code.add(Karo.label("Eşleştirme kodu", Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        pairingCodeLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        pairingCodeLabel.setToolTipText("Kodu kopyala");
+        pairingCodeLabel.addMouseListener(new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent e) { onCopyText.accept(currentPairingCode); }
+        });
+        JPanel actions = Karo.panel(new GridLayout(1, 2, 8, 0));
+        StyledButton copy = new StyledButton("Kodu kopyala", Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG);
+        copy.addActionListener(e -> onCopyText.accept(currentPairingCode));
+        StyledButton renew = new StyledButton("Yeni kod", Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY);
+        renew.addActionListener(e -> onRegeneratePairing.run());
+        actions.add(copy);
+        actions.add(renew);
+        code.add(pairingCodeLabel);
+        code.add(actions, BorderLayout.SOUTH);
 
-        if (bentoSingleColumn) {
-            bentoColumnsPanel.setLayout(new BoxLayout(bentoColumnsPanel, BoxLayout.Y_AXIS));
-            mediaCard.setAlignmentX(Component.LEFT_ALIGNMENT);
-            quickTilesGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
-            lastClipCardPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
-            notifsCardPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JPanel left = Karo.stack(Karo.hero("Telefonunu bağla", "AgaBridge ile eşleştir", "pair"), code);
+        JPanel wifi = Karo.card(new BorderLayout(0, 14));
+        wifi.add(new WrapLabel("Telefonu aynı ağa bağla ve AgaBridge ile QR kodunu tara.",
+                Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        JPanel qr = Karo.panel(new GridBagLayout());
+        qr.add(qrCodePanel);
+        wifi.add(qr);
+        endpointLabel.setHorizontalAlignment(JLabel.CENTER);
+        wifi.add(endpointLabel, BorderLayout.SOUTH);
+        instructions.add(wifi, CARD_QR);
 
-            bentoColumnsPanel.add(mediaCard);
-            bentoColumnsPanel.add(Box.createVerticalStrut(12));
-            bentoColumnsPanel.add(quickTilesGrid);
-            bentoColumnsPanel.add(Box.createVerticalStrut(12));
-            bentoColumnsPanel.add(lastClipCardPanel);
-            bentoColumnsPanel.add(Box.createVerticalStrut(12));
-            bentoColumnsPanel.add(notifsCardPanel);
-        } else {
-            bentoColumnsPanel.setLayout(new GridBagLayout());
-            bentoLeftCol.add(mediaCard);
-            bentoLeftCol.add(Box.createVerticalStrut(12));
-            bentoLeftCol.add(lastClipCardPanel);
-            bentoLeftCol.add(Box.createVerticalGlue());
-
-            bentoRightCol.add(quickTilesGrid);
-            bentoRightCol.add(Box.createVerticalStrut(12));
-            bentoRightCol.add(notifsCardPanel);
-            bentoRightCol.add(Box.createVerticalGlue());
-
-            GridBagConstraints gbc = new GridBagConstraints();
-            gbc.gridy = 0;
-            gbc.fill = GridBagConstraints.BOTH;
-            gbc.anchor = GridBagConstraints.NORTH;
-            gbc.weighty = 1.0;
-
-            gbc.gridx = 0;
-            gbc.weightx = 0.52;
-            gbc.insets = new Insets(0, 0, 0, 7);
-            bentoColumnsPanel.add(bentoLeftCol, gbc);
-
-            gbc.gridx = 1;
-            gbc.weightx = 0.48;
-            gbc.insets = new Insets(0, 7, 0, 0);
-            bentoColumnsPanel.add(bentoRightCol, gbc);
-        }
-        bentoColumnsPanel.revalidate();
+        JPanel bluetooth = Karo.card(new BorderLayout(0, 12));
+        bluetooth.add(new WrapLabel("Telefonda Bluetooth ile bağlan seçeneğini aç. Bilgisayarı seçip kodu gir veya QR kodunu tara.",
+                Theme.FONT_BODY, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        JPanel btQr = Karo.panel(new GridBagLayout());
+        btQr.add(btQrCodePanel);
+        btQrSlotPanel.add(btQr, BT_QR_READY);
+        btQrWaitTitleLabel.setHorizontalAlignment(JLabel.CENTER);
+        btQrSlotPanel.add(btQrWaitTitleLabel, BT_QR_WAIT);
+        bluetooth.add(btQrSlotPanel);
+        JPanel btState = Karo.panel(new BorderLayout(8, 4));
+        btState.add(btStatusDotLabel, BorderLayout.WEST);
+        btState.add(btStatusTextLabel);
+        btState.add(btQrCaptionLabel, BorderLayout.SOUTH);
+        bluetooth.add(btState, BorderLayout.SOUTH);
+        instructions.add(bluetooth, CARD_BT);
+        return Karo.columns(left, instructions, .48, 744);
     }
 
-    private JPanel buildHeader() {
-        headerPanel = new JPanel(new BorderLayout(12, 0));
-        headerPanel.setOpaque(false);
+    private JScrollPane buildDashboard() {
+        ScrollablePanel body = new ScrollablePanel(new BorderLayout(0, 14));
+        JPanel summary = Karo.card(new BorderLayout(0, 12));
+        JPanel heading = Karo.panel(new BorderLayout(10, 0));
+        JPanel identity = Karo.panel(new BorderLayout(0, 3));
+        identity.add(Karo.label("KONTROL MERKEZİ", Theme.FONT_SMALL_BOLD, Theme.ACCENT), BorderLayout.NORTH);
+        device.putClientProperty("html.disable", true);
+        identity.add(device, BorderLayout.CENTER);
+        heading.add(identity);
+        heading.add(connection, BorderLayout.EAST);
+        summary.add(heading, BorderLayout.NORTH);
+        GridLayout metricGrid = new GridLayout(0, 4, 8, 7);
+        JPanel indicators = new JPanel(metricGrid) {
+            private void fit() {
+                int width = getWidth();
+                if (getParent() != null && getParent().getWidth() > 0) {
+                    Insets insets = getParent().getInsets();
+                    width = getParent().getWidth() - insets.left - insets.right;
+                }
+                metricGrid.setColumns(width == 0 || width >= Theme.scaled(640) ? 4 : 2);
+            }
+            @Override public Dimension getPreferredSize() {
+                fit();
+                return super.getPreferredSize();
+            }
+            @Override public void doLayout() {
+                fit();
+                super.doLayout();
+            }
+        };
+        indicators.setOpaque(false);
+        indicators.add(indicator("Bağlantı", connectionValue));
+        indicators.add(indicator("Telefon pili", batteryValue));
+        indicators.add(indicator("Gecikme", latencyValue));
+        indicators.add(indicator("Dosya aktarımı", transferValue));
+        summary.add(indicators);
+        body.add(summary, BorderLayout.NORTH);
 
-        headerTitleBox = new JPanel();
-        headerTitleBox.setOpaque(false);
-        headerTitleBox.setLayout(new BoxLayout(headerTitleBox, BoxLayout.Y_AXIS));
-        headerTitleBox.setMinimumSize(new Dimension(0, 0));
-
-        headerTitleLabel = new JLabel("Cihaz Bağlantısı");
-        headerTitleLabel.setFont(Theme.FONT_SECTION);
-        headerTitleLabel.setForeground(Theme.TEXT_PRIMARY);
-        headerTitleLabel.setMinimumSize(new Dimension(0, 0));
-
-        headerSubLabel = new JLabel("Telefonu QR kod veya eşleştirme kodu ile aynı ağdan ya da Bluetooth ile bağlayın");
-        headerSubLabel.setFont(Theme.FONT_SMALL);
-        headerSubLabel.setForeground(Theme.TEXT_SECONDARY);
-        headerSubLabel.setMinimumSize(new Dimension(0, 0));
-
-        headerTitleBox.add(headerTitleLabel);
-        headerTitleBox.add(Box.createVerticalStrut(3));
-        headerTitleBox.add(headerSubLabel);
-
-        modeSwitcher = new SegmentedControl(
-                List.of("QR / Yerel Ağ", "Bluetooth"),
-                index -> onModeSelected.accept(index == 0 ? ConnectionMode.QR_WIFI : ConnectionMode.BLUETOOTH)
-        );
-
-        headerModeWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        headerModeWrap.setOpaque(false);
-        headerModeWrap.add(modeSwitcher);
-
-        headerPanel.add(headerTitleBox, BorderLayout.CENTER);
-        headerPanel.add(headerModeWrap, BorderLayout.EAST);
-        return headerPanel;
-    }
-
-    private JPanel buildCenter() {
-        modeCards = new CardLayout();
-        modePanel = new JPanel(modeCards);
-        modePanel.setOpaque(false);
-        modePanel.add(buildQrPane(), CARD_QR);
-        modePanel.add(buildBluetoothPane(), CARD_BT);
-        modePanel.add(buildConnectedDashboardPane(), CARD_CONNECTED);
-        return modePanel;
-    }
-
-    private JComponent buildConnectedDashboardPane() {
-        JPanel bentoRoot = new JPanel();
-        bentoRoot.setOpaque(false);
-        bentoRoot.setLayout(new BoxLayout(bentoRoot, BoxLayout.Y_AXIS));
-        bentoRoot.setBorder(new EmptyBorder(2, 0, 6, 4));
-
-        // 1. HERO BAGLANTI KARTI (Cihaz + Aktif Kanal + Hizli Aksiyonlar)
-        heroBar = new RoundedPanel(18, Theme.BG_CARD, Theme.BORDER, new BorderLayout(12, 0));
-        heroBar.setBorder(new EmptyBorder(12, 16, 12, 16));
-        heroBar.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        heroLeftPanel = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 2));
-        heroLeftPanel.setOpaque(false);
-        heroLeftPanel.setMinimumSize(new Dimension(0, 0));
-
-        JLabel greenDot = new JLabel("●");
-        greenDot.setFont(Theme.FONT_SMALL);
-        greenDot.setForeground(Theme.SUCCESS);
-
-        heroDeviceLabel = new JLabel("Telefon");
-        heroDeviceLabel.setFont(Theme.FONT_TITLE);
-        heroDeviceLabel.setForeground(Theme.TEXT_PRIMARY);
-        heroDeviceLabel.setMinimumSize(new Dimension(0, 0));
-
-        heroTransportPill = new RoundedPanel(10, Theme.DESKTOP_BADGE_BG, new Color(59, 130, 246, 90), new FlowLayout(FlowLayout.CENTER, 9, 2));
-        heroTransportLabel = new JLabel("Wi-Fi");
-        heroTransportLabel.setFont(Theme.FONT_SMALL_BOLD);
-        heroTransportLabel.setForeground(Theme.DESKTOP_BADGE_FG);
-        heroTransportPill.add(heroTransportLabel);
-
-        RoundedPanel encPill = new RoundedPanel(10, Theme.SUCCESS_BG, new Color(34, 197, 94, 90), new FlowLayout(FlowLayout.CENTER, 9, 2));
-        JLabel encLabel = new JLabel("AES-256-GCM");
-        encLabel.setFont(Theme.FONT_SMALL);
-        encLabel.setForeground(Theme.SUCCESS);
-        encPill.add(encLabel);
-
-        heroLeftPanel.add(greenDot);
-        heroLeftPanel.add(heroDeviceLabel);
-        heroLeftPanel.add(heroTransportPill);
-        heroLeftPanel.add(encPill);
-
-        heroRightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        heroRightPanel.setOpaque(false);
-
-        heroScreenBtn = new StyledButton("Ekranı Yansıt", Theme.ACCENT, Theme.ACCENT_HOVER, Color.WHITE, 10, Theme.FONT_SMALL_BOLD);
-        heroScreenBtn.setMinHeight(32);
-        heroScreenBtn.setMargin(new Insets(5, 13, 5, 13));
+        JPanel quick = Karo.card(new BorderLayout(0, 12));
+        quick.add(Karo.label("Hızlı işlemler", Theme.FONT_SECTION, Theme.TEXT_PRIMARY), BorderLayout.NORTH);
+        JPanel actions = Karo.panel(new GridLayout(0, 2, 8, 8));
+        StyledButton choose = new StyledButton("Dosya seç", Theme.ACCENT, Theme.ACCENT_HOVER, Theme.PILL_ACTIVE_FG);
+        choose.setMinHeight(44);
+        choose.setToolTipText("Dosyayı seç; göndermeden önce önizle");
+        choose.addActionListener(e -> chooseFileAction.run());
+        heroScreenBtn.setColors(Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY);
         heroScreenBtn.addActionListener(e -> openScreenAction.run());
+        actions.add(choose);
+        actions.add(heroScreenBtn);
+        actions.add(shortcut("Panoyu gönder", onSendDesktopClipboard));
+        actions.add(shortcut("Panoyu aç", openClipboardAction));
+        actions.add(shortcut("Uzak fare", openMouseAction));
+        actions.add(shortcut("Oyun kolu", openGamepadAction));
+        quick.add(actions);
 
-        StyledButton heroSendClipBtn = new StyledButton("Panoyu Gönder", Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL_BOLD, Theme.BORDER);
-        heroSendClipBtn.setMinHeight(32);
-        heroSendClipBtn.setMargin(new Insets(5, 13, 5, 13));
-        heroSendClipBtn.addActionListener(e -> onSendDesktopClipboard.run());
-
-        heroRightPanel.add(heroScreenBtn);
-        heroRightPanel.add(heroSendClipBtn);
-
-        heroBar.add(heroLeftPanel, BorderLayout.CENTER);
-        heroBar.add(heroRightPanel, BorderLayout.EAST);
-
-        // 2. BENTO RESPONSIVE IZGARA (Geniste 2 sutun, darda 1 sutun)
-        bentoColumnsPanel = new JPanel(new GridBagLayout());
-        bentoColumnsPanel.setOpaque(false);
-        bentoColumnsPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        bentoLeftCol = new JPanel();
-        bentoLeftCol.setOpaque(false);
-        bentoLeftCol.setLayout(new BoxLayout(bentoLeftCol, BoxLayout.Y_AXIS));
-        bentoLeftCol.setMinimumSize(new Dimension(0, 0));
-
-        bentoRightCol = new JPanel();
-        bentoRightCol.setOpaque(false);
-        bentoRightCol.setLayout(new BoxLayout(bentoRightCol, BoxLayout.Y_AXIS));
-        bentoRightCol.setMinimumSize(new Dimension(0, 0));
+        JPanel footer = Karo.panel(new BorderLayout(6, 6));
+        screenHint.setVisible(false);
+        footer.add(screenHint, BorderLayout.NORTH);
+        JPanel footerActions = Karo.panel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        StyledButton files = new StyledButton("Dosya geçmişi", Theme.BG_INPUT, Theme.BORDER, Theme.TEXT_SECONDARY);
+        files.addActionListener(e -> openFilesAction.run());
+        footerActions.add(files);
+        StyledButton disconnect = new StyledButton("Bağlantıyı kes", Theme.BG_INPUT, Theme.DANGER_HOVER, Theme.DANGER);
+        disconnect.addActionListener(e -> onDisconnect.run());
+        footerActions.add(disconnect);
+        footer.add(footerActions);
+        quick.add(footer, BorderLayout.SOUTH);
 
         mediaCard = buildHeroMediaCard();
-        mediaCard.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JPanel left = Karo.stack(quick, buildLastClipCard());
+        JPanel right = Karo.stack(mediaCard, Karo.stack(buildNotificationsCard(), null));
+        body.add(Karo.columnsBody(left, right, .52, 760));
+        return Karo.scroll(body);
+    }
 
-        lastClipCardPanel = buildLastClipCard();
-        lastClipCardPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+    private JPanel indicator(String title, JLabel value) {
+        JPanel chip = new RoundedPanel(12, Theme.BG_INPUT, Theme.BORDER, new BorderLayout(0, 3));
+        chip.setBorder(new EmptyBorder(8, 12, 8, 12));
+        chip.add(Karo.label(title, Theme.FONT_SMALL, Theme.TEXT_MUTED), BorderLayout.NORTH);
+        chip.add(value);
+        return chip;
+    }
 
-        quickTilesGrid = buildBentoQuickTiles();
-        quickTilesGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        notifsCardPanel = buildNotificationsCard();
-        notifsCardPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        rebuildBentoColumns();
-
-        bentoRoot.add(heroBar);
-        bentoRoot.add(Box.createVerticalStrut(12));
-        bentoRoot.add(bentoColumnsPanel);
-
-        ScrollablePanel wrapNorth = new ScrollablePanel(new BorderLayout());
-        wrapNorth.add(bentoRoot, BorderLayout.NORTH);
-
-        bentoScrollPane = new JScrollPane(wrapNorth);
-        bentoScrollPane.setOpaque(false);
-        bentoScrollPane.getViewport().setOpaque(false);
-        ModernScrollBarUI.styleScrollPane(bentoScrollPane, false);
-
-        updatePhoneNotifications(List.of());
-        return bentoScrollPane;
+    private StyledButton shortcut(String title, Runnable action) {
+        StyledButton button = new StyledButton(title, Theme.BG_CARD_ALT, Theme.BORDER, Theme.TEXT_PRIMARY);
+        button.addActionListener(e -> action.run());
+        button.setMinHeight(46);
+        return button;
     }
 
     private HeroMediaCard buildHeroMediaCard() {
@@ -559,7 +396,7 @@ public class HomeView extends JPanel {
         mediaBadgeDot = new JLabel("●");
         mediaBadgeDot.setFont(Theme.FONT_SMALL);
         mediaBadgeDot.setForeground(Theme.TEXT_MUTED);
-        mediaPlayerLabel = new JLabel("Telefonda Çalan Medya · Boşta");
+        mediaPlayerLabel = new JLabel("Telefon medyası");
         mediaPlayerLabel.putClientProperty("html.disable", Boolean.TRUE);
         mediaPlayerLabel.setFont(Theme.FONT_SMALL);
         mediaPlayerLabel.setForeground(Theme.TEXT_SECONDARY);
@@ -567,21 +404,21 @@ public class HomeView extends JPanel {
         badgeRow.add(mediaBadgeDot, BorderLayout.WEST);
         badgeRow.add(mediaPlayerLabel, BorderLayout.CENTER);
 
-        mediaTitleLabel = new JLabel("Telefonda şu an çalan medya yok");
+        mediaTitleLabel = new JLabel("Medya oynatılmıyor");
         mediaTitleLabel.putClientProperty("html.disable", Boolean.TRUE);
         mediaTitleLabel.setFont(Theme.FONT_TITLE);
         mediaTitleLabel.setForeground(Theme.TEXT_PRIMARY);
         mediaTitleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         mediaTitleLabel.setMinimumSize(new Dimension(0, 0));
-        mediaTitleLabel.setToolTipText("Telefonda şu an çalan medya yok");
+        mediaTitleLabel.setToolTipText("Medya oynatılmıyor");
 
-        mediaSubtitleLabel = new JLabel("Spotify, YouTube Music veya başka bir oynatıcı açıldığında burada görünür");
+        mediaSubtitleLabel = new JLabel("Telefonda müzik veya video başlat.");
         mediaSubtitleLabel.putClientProperty("html.disable", Boolean.TRUE);
         mediaSubtitleLabel.setFont(Theme.FONT_SMALL);
         mediaSubtitleLabel.setForeground(Theme.TEXT_SECONDARY);
         mediaSubtitleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         mediaSubtitleLabel.setMinimumSize(new Dimension(0, 0));
-        mediaSubtitleLabel.setToolTipText("Spotify, YouTube Music veya başka bir oynatıcı açıldığında burada görünür");
+        mediaSubtitleLabel.setToolTipText("Telefonda müzik veya video başlat.");
 
         infoCol.add(Box.createVerticalGlue());
         infoCol.add(badgeRow);
@@ -748,96 +585,21 @@ public class HomeView extends JPanel {
         return card;
     }
 
-    private JPanel buildBentoQuickTiles() {
-        JPanel grid = new JPanel(new GridLayout(0, 3, 10, 10));
-        grid.setOpaque(false);
-
-        grid.add(buildQuickTile(TileKind.SCREEN, "Ekran Yansıt", "H.264 canlı", BrandIcons.accentFor(BrandIcons.Kind.SCREEN), openScreenAction));
-        grid.add(buildQuickTile(TileKind.MOUSE, "Uzak Fare", "Touchpad", BrandIcons.accentFor(BrandIcons.Kind.MOUSE), openMouseAction));
-        grid.add(buildQuickTile(TileKind.GAMEPAD, "Oyun Kolu", "Xbox 360", BrandIcons.accentFor(BrandIcons.Kind.GAMEPAD), openGamepadAction));
-        grid.add(buildQuickTile(TileKind.FILES, "Dosyalar", "Gönder / Al", BrandIcons.accentFor(BrandIcons.Kind.FILES), openFilesAction));
-        grid.add(buildQuickTile(TileKind.CLIPBOARD, "Panolar", "Geçmiş", BrandIcons.accentFor(BrandIcons.Kind.CLIPBOARD), openClipboardAction));
-        grid.add(buildQuickTile(TileKind.NOTIFICATIONS, "Bildirimler", "Akış", BrandIcons.accentFor(BrandIcons.Kind.NOTIFICATIONS), openNotificationsAction));
-
-        return grid;
-    }
-
-    private JPanel buildQuickTile(TileKind kind, String title, String sub, Color accentColor, Runnable action) {
-        RoundedPanel tile = new RoundedPanel(16, Theme.BG_CARD, Theme.BORDER, new BorderLayout(0, 8));
-        tile.setBorder(new EmptyBorder(12, 12, 12, 12));
-        tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        tile.setMinimumSize(new Dimension(0, 0));
-        tile.setToolTipText(title + " — " + sub);
-
-        JPanel badgeRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        badgeRow.setOpaque(false);
-        TileIconBadge iconBadge = new TileIconBadge(kind, accentColor);
-        badgeRow.add(iconBadge);
-
-        JPanel textCol = new JPanel();
-        textCol.setOpaque(false);
-        textCol.setLayout(new BoxLayout(textCol, BoxLayout.Y_AXIS));
-        textCol.setMinimumSize(new Dimension(0, 0));
-
-        JLabel t = new JLabel(title);
-        t.setFont(Theme.FONT_BODY_BOLD);
-        t.setForeground(Theme.TEXT_PRIMARY);
-        t.setAlignmentX(Component.LEFT_ALIGNMENT);
-        t.setMinimumSize(new Dimension(0, 0));
-
-        JLabel s = new JLabel(sub);
-        s.setFont(Theme.FONT_SMALL);
-        s.setForeground(Theme.TEXT_MUTED);
-        s.setAlignmentX(Component.LEFT_ALIGNMENT);
-        s.setMinimumSize(new Dimension(0, 0));
-
-        textCol.add(t);
-        textCol.add(Box.createVerticalStrut(1));
-        textCol.add(s);
-
-        tile.add(badgeRow, BorderLayout.NORTH);
-        tile.add(textCol, BorderLayout.SOUTH);
-
-        MouseAdapter clicker = new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                action.run();
-            }
-
-            @Override
-            public void mouseEntered(MouseEvent e) {
-                tile.setBackground(Theme.BG_CARD_ALT);
-                tile.setBorderColor(accentColor);
-            }
-
-            @Override
-            public void mouseExited(MouseEvent e) {
-                tile.setBackground(Theme.BG_CARD);
-                tile.setBorderColor(Theme.BORDER);
-            }
-        };
-        tile.addMouseListener(clicker);
-        iconBadge.addMouseListener(clicker);
-        t.addMouseListener(clicker);
-        s.addMouseListener(clicker);
-        return tile;
-    }
-
     private RoundedPanel buildNotificationsCard() {
         RoundedPanel notifsCard = new RoundedPanel(18, Theme.BG_CARD, Theme.BORDER, new BorderLayout(0, 10));
         notifsCard.setBorder(new EmptyBorder(14, 16, 14, 16));
 
         JPanel notifsTop = new JPanel(new BorderLayout(8, 0));
         notifsTop.setOpaque(false);
-        JLabel notifsTitle = new JLabel("Telefondan Son Bildirimler");
-        notifsTitle.setFont(Theme.FONT_BODY_BOLD);
-        notifsTitle.setForeground(Theme.TEXT_PRIMARY);
-        notifsTitle.setMinimumSize(new Dimension(0, 0));
-        StyledButton viewAllBtn = new StyledButton("Tümünü Gör", Theme.BG_CARD_ALT, Theme.BORDER, Theme.ACCENT, 8, Theme.FONT_SMALL, Theme.BORDER);
+        recentNotifsTitle = new JLabel("Son bildirimler");
+        recentNotifsTitle.setFont(Theme.FONT_BODY_BOLD);
+        recentNotifsTitle.setForeground(Theme.TEXT_PRIMARY);
+        recentNotifsTitle.setMinimumSize(new Dimension(0, 0));
+        StyledButton viewAllBtn = new StyledButton("Tümü", Theme.BG_CARD_ALT, Theme.BORDER, Theme.ACCENT, 8, Theme.FONT_SMALL, Theme.BORDER);
         viewAllBtn.setMinHeight(24);
         viewAllBtn.setMargin(new Insets(3, 10, 3, 10));
         viewAllBtn.addActionListener(e -> openNotificationsAction.run());
-        notifsTop.add(notifsTitle, BorderLayout.CENTER);
+        notifsTop.add(recentNotifsTitle, BorderLayout.CENTER);
         notifsTop.add(viewAllBtn, BorderLayout.EAST);
 
         recentNotifsList = new JPanel();
@@ -847,269 +609,6 @@ public class HomeView extends JPanel {
         notifsCard.add(notifsTop, BorderLayout.NORTH);
         notifsCard.add(recentNotifsList, BorderLayout.CENTER);
         return notifsCard;
-    }
-
-    private JComponent buildQrPane() {
-        JPanel pane = new JPanel();
-        pane.setOpaque(false);
-        pane.setLayout(new BoxLayout(pane, BoxLayout.Y_AXIS));
-        pane.setBorder(new EmptyBorder(8, 4, 8, 4));
-
-        RoundedPanel qrHolder = new RoundedPanel(24, Theme.BG_CARD, Theme.BORDER);
-        qrHolder.setLayout(new FlowLayout(FlowLayout.CENTER, 14, 14));
-        qrHolder.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        qrCodePanel = new QrCodePanel("agabridge://pair");
-        qrHolder.add(qrCodePanel);
-
-        RoundedPanel codeBadge = new RoundedPanel(12, Theme.BG_CARD, Theme.BORDER, new FlowLayout(FlowLayout.CENTER, 14, 5));
-        codeBadge.setAlignmentX(Component.CENTER_ALIGNMENT);
-        codeBadge.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        codeBadge.setToolTipText("Kodu kopyalamak için tıklayın");
-
-        pairingCodeLabel = new JLabel("Eşleştirme Kodu: 000-000");
-        pairingCodeLabel.setFont(Theme.FONT_MONO);
-        pairingCodeLabel.setForeground(Theme.TEXT_PRIMARY);
-        pairingCodeLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        pairingCodeLabel.setToolTipText("Kodu kopyalamak için tıklayın");
-        codeBadge.add(pairingCodeLabel);
-
-        MouseAdapter copyBadgeListener = new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                onCopyText.accept(currentPairingCode);
-            }
-
-            @Override
-            public void mouseEntered(MouseEvent e) {
-                codeBadge.setBackground(Theme.BG_CARD_ALT);
-                codeBadge.setBorderColor(Theme.ACCENT);
-            }
-
-            @Override
-            public void mouseExited(MouseEvent e) {
-                codeBadge.setBackground(Theme.BG_CARD);
-                codeBadge.setBorderColor(Theme.BORDER);
-            }
-        };
-        codeBadge.addMouseListener(copyBadgeListener);
-        pairingCodeLabel.addMouseListener(copyBadgeListener);
-
-        endpointLabel = new JLabel("Yerel Adres: 127.0.0.1:8765");
-        endpointLabel.setFont(Theme.FONT_SMALL);
-        endpointLabel.setForeground(Theme.TEXT_MUTED);
-        endpointLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
-        endpointLabel.setMinimumSize(new Dimension(0, 0));
-
-        JLabel hint = new JLabel("<html><div style='text-align:center;'>Telefon uygulamasından QR kodu okutun<br>veya aynı Wi-Fi ağında kodu girin.</div></html>");
-        hint.setFont(Theme.FONT_SMALL);
-        hint.setForeground(Theme.TEXT_SECONDARY);
-        hint.setHorizontalAlignment(SwingConstants.CENTER);
-        hint.setAlignmentX(Component.CENTER_ALIGNMENT);
-        hint.setMinimumSize(new Dimension(0, 0));
-
-        JPanel qrActions = new JPanel(new WrapLayout(FlowLayout.CENTER, 10, 6));
-        qrActions.setOpaque(false);
-        qrActions.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        StyledButton copyCodeBtn = new StyledButton(
-                "Kodu Kopyala",
-                Theme.ACCENT,
-                Theme.ACCENT_HOVER,
-                Color.WHITE,
-                12,
-                Theme.FONT_BODY_BOLD
-        );
-        copyCodeBtn.addActionListener(e -> onCopyText.accept(currentPairingCode));
-
-        StyledButton refreshBtn = new StyledButton(
-                "Yeni QR Oluştur",
-                Theme.BG_CARD,
-                Theme.BG_CARD_ALT,
-                Theme.TEXT_PRIMARY,
-                12,
-                Theme.FONT_BODY_BOLD,
-                Theme.BORDER
-        );
-        refreshBtn.addActionListener(e -> onRegeneratePairing.run());
-
-        qrActions.add(copyCodeBtn);
-        qrActions.add(refreshBtn);
-
-        pane.add(Box.createVerticalStrut(8));
-        pane.add(qrHolder);
-        pane.add(Box.createVerticalStrut(12));
-        pane.add(codeBadge);
-        pane.add(Box.createVerticalStrut(6));
-        pane.add(endpointLabel);
-        pane.add(Box.createVerticalStrut(6));
-        pane.add(hint);
-        pane.add(Box.createVerticalStrut(10));
-        pane.add(qrActions);
-        pane.add(Box.createVerticalStrut(8));
-
-        ScrollablePanel scrollWrap = new ScrollablePanel(new BorderLayout());
-        scrollWrap.add(pane, BorderLayout.NORTH);
-
-        JScrollPane scroll = new JScrollPane(scrollWrap);
-        scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
-        ModernScrollBarUI.styleScrollPane(scroll, false);
-        return scroll;
-    }
-
-    private JComponent buildBluetoothPane() {
-        JPanel outer = new JPanel(new BorderLayout());
-        outer.setOpaque(false);
-        outer.setBorder(new EmptyBorder(10, 2, 10, 4));
-
-        btContainerPanel = new RoundedPanel(22, Theme.BG_CARD, Theme.BORDER);
-        btContainerPanel.setLayout(new BorderLayout(24, 0));
-        btContainerPanel.setBorder(new EmptyBorder(20, 22, 20, 22));
-
-        // Sol Sutun: Bluetooth QR Kodu veya Adaptor Bekleme Paneli
-        btLeftQrCol = new JPanel();
-        btLeftQrCol.setOpaque(false);
-        btLeftQrCol.setLayout(new BoxLayout(btLeftQrCol, BoxLayout.Y_AXIS));
-
-        btQrCards = new CardLayout();
-        btQrSlotPanel = new JPanel(btQrCards);
-        btQrSlotPanel.setOpaque(false);
-        btQrSlotPanel.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        RoundedPanel btQrFrame = new RoundedPanel(20, Theme.BG_INPUT, Theme.BORDER);
-        btQrFrame.setLayout(new FlowLayout(FlowLayout.CENTER, 12, 12));
-        btQrCodePanel = new QrCodePanel("agabridge://pair?mode=bt", 172);
-        btQrFrame.add(btQrCodePanel);
-
-        RoundedPanel btWaitFrame = new RoundedPanel(20, Theme.BG_INPUT, Theme.BORDER);
-        btWaitFrame.setPreferredSize(new Dimension(196, 196));
-        btWaitFrame.setMinimumSize(new Dimension(196, 196));
-        btWaitFrame.setLayout(new BorderLayout());
-        btWaitFrame.setBorder(new EmptyBorder(16, 16, 16, 16));
-        btQrWaitTitleLabel = new JLabel(
-                "<html><div style='text-align:center;line-height:1.4;'>Bluetooth adaptörü<br>bekleniyor</div></html>",
-                SwingConstants.CENTER
-        );
-        btQrWaitTitleLabel.setFont(Theme.FONT_SMALL_BOLD);
-        btQrWaitTitleLabel.setForeground(Theme.TEXT_MUTED);
-        btWaitFrame.add(btQrWaitTitleLabel, BorderLayout.CENTER);
-
-        btQrSlotPanel.add(btQrFrame, BT_QR_READY);
-        btQrSlotPanel.add(btWaitFrame, BT_QR_WAIT);
-        btQrCards.show(btQrSlotPanel, BT_QR_WAIT);
-
-        btQrCaptionLabel = new JLabel("Bluetooth QR Kodu");
-        btQrCaptionLabel.setFont(Theme.FONT_SMALL);
-        btQrCaptionLabel.setForeground(Theme.TEXT_MUTED);
-        btQrCaptionLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        btLeftQrCol.add(btQrSlotPanel);
-        btLeftQrCol.add(Box.createVerticalStrut(8));
-        btLeftQrCol.add(btQrCaptionLabel);
-
-        // Sag Sutun: Durum + Eslestirme Kodu + Adimlar + Butonlar
-        btRightCol = new JPanel();
-        btRightCol.setOpaque(false);
-        btRightCol.setLayout(new BoxLayout(btRightCol, BoxLayout.Y_AXIS));
-
-        WrapLabel title = new WrapLabel("Bluetooth Bağlantısı (AES-256 Şifreli)", Theme.FONT_SECTION, Theme.TEXT_PRIMARY);
-
-        JPanel statusRow = new JPanel(new BorderLayout(6, 0)) {
-            @Override
-            public Dimension getMaximumSize() {
-                return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
-            }
-        };
-        statusRow.setOpaque(false);
-        statusRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        btStatusDotLabel = new JLabel("●");
-        btStatusDotLabel.setFont(Theme.FONT_SMALL);
-        btStatusDotLabel.setForeground(Theme.WARNING);
-        btStatusTextLabel = new JLabel("Bluetooth hazırlanıyor...");
-        btStatusTextLabel.setFont(Theme.FONT_SMALL);
-        btStatusTextLabel.setForeground(Theme.TEXT_SECONDARY);
-        btStatusTextLabel.setMinimumSize(new Dimension(0, 0));
-        statusRow.add(btStatusDotLabel, BorderLayout.WEST);
-        statusRow.add(btStatusTextLabel, BorderLayout.CENTER);
-
-        RoundedPanel codeBadge = new RoundedPanel(12, Theme.BG_INPUT, Theme.BORDER, new FlowLayout(FlowLayout.LEFT, 14, 6));
-        codeBadge.setAlignmentX(Component.LEFT_ALIGNMENT);
-        codeBadge.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        codeBadge.setToolTipText("Kodu kopyalamak için tıklayın");
-        btPairingCodeLabel = new JLabel("Eşleştirme Kodu: 000-000");
-        btPairingCodeLabel.setFont(Theme.FONT_MONO);
-        btPairingCodeLabel.setForeground(Theme.TEXT_PRIMARY);
-        codeBadge.add(btPairingCodeLabel);
-        MouseAdapter btCopyListener = new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                onCopyText.accept(currentPairingCode);
-            }
-
-            @Override
-            public void mouseEntered(MouseEvent e) {
-                codeBadge.setBackground(Theme.BG_CARD_ALT);
-                codeBadge.setBorderColor(Theme.ACCENT);
-            }
-
-            @Override
-            public void mouseExited(MouseEvent e) {
-                codeBadge.setBackground(Theme.BG_INPUT);
-                codeBadge.setBorderColor(Theme.BORDER);
-            }
-        };
-        codeBadge.addMouseListener(btCopyListener);
-        btPairingCodeLabel.addMouseListener(btCopyListener);
-
-        JPanel codeWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        codeWrap.setOpaque(false);
-        codeWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
-        codeWrap.add(codeBadge);
-
-        WrapLabel steps = new WrapLabel(
-                "1. Telefonda QR Kod Tara ile kodu okutun; cihaz henüz eşli değilse otomatik eşleştirip bağlanır.\n"
-                        + "2. Veya Bluetooth ile Bağlan penceresinden bilgisayarı seçip yukarıdaki 6 haneli kodu girin (Wi-Fi gerekmez).",
-                Theme.FONT_SMALL,
-                Theme.TEXT_SECONDARY
-        );
-
-        JPanel actions = new JPanel(new WrapLayout(FlowLayout.LEFT, 10, 6));
-        actions.setOpaque(false);
-        actions.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        StyledButton copyBtn = new StyledButton("Kodu Kopyala", Theme.ACCENT, Theme.ACCENT_HOVER, Color.WHITE, 10, Theme.FONT_BODY_BOLD);
-        copyBtn.addActionListener(e -> onCopyText.accept(currentPairingCode));
-
-        StyledButton regenBtn = new StyledButton("Yeni Kod", Theme.BG_INPUT, Theme.BG_CARD_ALT, Theme.TEXT_PRIMARY, 10, Theme.FONT_BODY_BOLD, Theme.BORDER);
-        regenBtn.addActionListener(e -> onRegeneratePairing.run());
-
-        actions.add(copyBtn);
-        actions.add(regenBtn);
-
-        btRightCol.add(title);
-        btRightCol.add(Box.createVerticalStrut(6));
-        btRightCol.add(statusRow);
-        btRightCol.add(Box.createVerticalStrut(12));
-        btRightCol.add(codeWrap);
-        btRightCol.add(Box.createVerticalStrut(10));
-        btRightCol.add(steps);
-        btRightCol.add(Box.createVerticalStrut(12));
-        btRightCol.add(actions);
-
-        btContainerPanel.add(btLeftQrCol, BorderLayout.WEST);
-        btContainerPanel.add(btRightCol, BorderLayout.CENTER);
-
-        outer.add(btContainerPanel, BorderLayout.NORTH);
-
-        ScrollablePanel scrollWrap = new ScrollablePanel(new BorderLayout());
-        scrollWrap.add(outer, BorderLayout.NORTH);
-
-        JScrollPane scroll = new JScrollPane(scrollWrap);
-        scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
-        ModernScrollBarUI.styleScrollPane(scroll, false);
-        return scroll;
     }
 
     public void updateBluetoothStatus(boolean available, String statusText) {
@@ -1155,116 +654,41 @@ public class HomeView extends JPanel {
         }
     }
 
-    private JPanel buildFooter() {
-        JPanel footer = new JPanel(new BorderLayout(12, 0));
-        footer.setOpaque(false);
-        footer.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER_SUBTLE),
-                new EmptyBorder(10, 0, 0, 0)
-        ));
-
-        JPanel left = new JPanel(new BorderLayout(8, 0));
-        left.setOpaque(false);
-        left.setMinimumSize(new Dimension(0, 0));
-
-        statusDotLabel = new JLabel("●");
-        statusDotLabel.setFont(Theme.FONT_SMALL);
-        statusDotLabel.setForeground(Theme.WARNING);
-
-        statusSummaryLabel = new JLabel("Bağlantı bekleniyor");
-        statusSummaryLabel.setFont(Theme.FONT_SMALL);
-        statusSummaryLabel.setForeground(Theme.TEXT_SECONDARY);
-        statusSummaryLabel.setMinimumSize(new Dimension(0, 0));
-
-        left.add(statusDotLabel, BorderLayout.WEST);
-        left.add(statusSummaryLabel, BorderLayout.CENTER);
-
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        right.setOpaque(false);
-
-        latestSnippetLabel = new JLabel("Son pano: -");
-        latestSnippetLabel.putClientProperty("html.disable", Boolean.TRUE);
-        latestSnippetLabel.setFont(Theme.FONT_SMALL);
-        latestSnippetLabel.setForeground(Theme.TEXT_MUTED);
-
-        StyledButton goClipBtn = new StyledButton("Panoları Aç", Theme.BG_CARD, Theme.BG_CARD_ALT, Theme.TEXT_PRIMARY, 10, Theme.FONT_SMALL, Theme.BORDER);
-        goClipBtn.addActionListener(e -> openClipboardAction.run());
-
-        right.add(latestSnippetLabel);
-        right.add(goClipBtn);
-
-        footer.add(left, BorderLayout.CENTER);
-        footer.add(right, BorderLayout.EAST);
-        return footer;
-    }
-
     public void renderConnectionState(ConnectionState state) {
         renderConnectionState(state, "");
     }
 
     public void renderConnectionState(ConnectionState state, String listenError) {
-        this.isConnectedState = state.connected();
+        tiles.updateConnection(state);
         PairingPayload payload = state.pairingPayload();
-        this.lastPayload = payload;
-        this.currentPairingCode = payload.pairingCode();
-        pairingCodeLabel.setText("Eşleştirme Kodu: " + payload.pairingCode());
-        if (btPairingCodeLabel != null) {
-            btPairingCodeLabel.setText("Eşleştirme Kodu: " + payload.pairingCode());
-        }
-        String endpointText = "Yerel Adres: " + payload.host() + ":" + payload.port() + "  •  Cihaz: " + payload.deviceName();
-        endpointLabel.setText(endpointText);
-        endpointLabel.setToolTipText(endpointText);
+        lastPayload = payload;
+        currentPairingCode = payload.pairingCode();
+        pairingCodeLabel.setText(currentPairingCode);
+        String address = payload.host() + ":" + payload.port() + "  ·  " + payload.deviceName();
+        endpointLabel.setText(address);
+        endpointLabel.setToolTipText(address);
         qrCodePanel.setSeed(payload.toQrUri());
         refreshBluetoothQrView();
-
-        int modeIndex = state.mode() == ConnectionMode.QR_WIFI ? 0 : 1;
-        modeSwitcher.setSelectedIndex(modeIndex, false);
-
+        boolean bt = state.mode() == ConnectionMode.BLUETOOTH;
+        modeSwitcher.setSelectedIndex(bt ? 1 : 0, false);
+        modeSwitcher.setVisible(!state.connected());
+        ((CardLayout) instructions.getLayout()).show(instructions, bt ? CARD_BT : CARD_QR);
+        modeCards.show(modePanel, state.connected() ? CARD_CONNECTED : CARD_QR);
+        boolean error = !state.connected() && listenError != null && !listenError.isBlank();
+        status.setText(error ? listenError : "");
+        status.setForeground(Theme.DANGER);
+        status.setToolTipText(error ? listenError : null);
         if (state.connected()) {
-            boolean isBt = state.mode() == ConnectionMode.BLUETOOTH;
-            headerTitleLabel.setText("Kontrol Merkezi");
-            String sub = state.connectedDeviceName() + " · " + (isBt ? "Bluetooth" : "Wi-Fi") + " üzerinden AES-256-GCM şifreli";
-            headerSubLabel.setText(sub);
-            headerSubLabel.setToolTipText(sub);
-            modeSwitcher.setVisible(false);
-
-            if (heroDeviceLabel != null) {
-                heroDeviceLabel.setText(state.connectedDeviceName());
-            }
-            if (heroTransportLabel != null) {
-                heroTransportLabel.setText(isBt ? "Bluetooth" : "Wi-Fi");
-            }
-            if (heroScreenBtn != null) {
-                heroScreenBtn.setEnabled(!isBt);
-                heroScreenBtn.setToolTipText(isBt
-                        ? "Ekran yansıtma yalnızca Wi-Fi bağlantısında kullanılabilir"
-                        : "Telefon ekranını canlı H.264 olarak aç");
-            }
-
-            modeCards.show(modePanel, CARD_CONNECTED);
-            statusDotLabel.setForeground(Theme.SUCCESS);
-            String summary = "Bağlı: " + state.connectedDeviceName() + (isBt ? " (Bluetooth)" : " (Şifreli Wi-Fi)");
-            statusSummaryLabel.setText(summary);
-            statusSummaryLabel.setToolTipText(summary);
-            statusSummaryLabel.setForeground(Theme.TEXT_PRIMARY);
+            String name = state.connectedDeviceName();
+            device.setText(name == null || name.isBlank() ? "Telefon" : name);
+            device.setToolTipText(device.getText());
+            connectionValue.setText(bt ? "Bluetooth" : "Wi-Fi");
+            heroScreenBtn.setEnabled(!bt);
+            heroScreenBtn.setToolTipText(bt ? "Yansıtma için Wi-Fi bağlantısı gerekli" : null);
+            screenHint.setVisible(bt);
         } else {
-            headerTitleLabel.setText("Cihaz Bağlantısı");
-            String sub = "Telefonu QR kod veya eşleştirme kodu ile aynı ağdan ya da Bluetooth ile bağlayın";
-            headerSubLabel.setText(sub);
-            headerSubLabel.setToolTipText(sub);
-            modeSwitcher.setVisible(true);
-            modeCards.show(modePanel, state.mode() == ConnectionMode.QR_WIFI ? CARD_QR : CARD_BT);
             updatePhoneMedia(false, false, "", "", "", "", 0L, 0L, "", false);
-            boolean hasListenError = listenError != null && !listenError.isBlank();
-            statusDotLabel.setForeground(hasListenError ? Theme.DANGER : Theme.WARNING);
-            String summary = hasListenError
-                    ? listenError
-                    : ("Bağlantı bekleniyor (" + state.mode().getLabel() + ")");
-            statusSummaryLabel.setText(summary);
-            statusSummaryLabel.setToolTipText(summary);
-            statusSummaryLabel.setForeground(hasListenError ? Theme.DANGER : Theme.TEXT_SECONDARY);
         }
-        SwingUtilities.invokeLater(this::applyResponsiveLayout);
     }
 
     public void updatePhoneMedia(
@@ -1291,11 +715,12 @@ public class HomeView extends JPanel {
         if (!active) {
             mediaTickTimer.stop();
             mediaBadgeDot.setForeground(Theme.TEXT_MUTED);
-            mediaPlayerLabel.setText("Telefonda Çalan Medya · Boşta");
-            mediaTitleLabel.setText("Telefonda şu an çalan medya yok");
-            mediaSubtitleLabel.setText("Spotify, YouTube Music veya başka bir oynatıcı açıldığında burada görünür");
+            mediaPlayerLabel.setText("Telefon medyası");
+            mediaTitleLabel.setText("Medya oynatılmıyor");
+            mediaSubtitleLabel.setText("Telefonda müzik veya video başlat.");
             mediaSeekRow.setVisible(false);
             mediaControlsPanel.setVisible(false);
+            tiles.updateTrack("", "", false, null);
             albumArtView.setArtwork(null);
             mediaCard.setAccentTint(null);
             return;
@@ -1325,6 +750,7 @@ public class HomeView extends JPanel {
             sub.append(album.trim());
         }
         String subFull = sub.isEmpty() ? safePlayer : sub.toString();
+        tiles.updateTrack(cleanTitle, subFull, playing, albumArtView.artwork);
         mediaSubtitleLabel.setText(truncate(subFull, 68));
         mediaSubtitleLabel.setToolTipText(subFull);
 
@@ -1414,7 +840,7 @@ public class HomeView extends JPanel {
                 content.setForeground(Theme.TEXT_PRIMARY);
                 content.setMinimumSize(new Dimension(0, 0));
                 content.setToolTipText(cleanLine);
-                row.setToolTipText(cleanLine + " (kopyalamak için tıklayın)");
+                row.setToolTipText("Bildirim detayını aç");
 
                 textBox.add(meta);
                 textBox.add(Box.createVerticalStrut(2));
@@ -1423,15 +849,8 @@ public class HomeView extends JPanel {
                 row.add(stripe, BorderLayout.WEST);
                 row.add(textBox, BorderLayout.CENTER);
 
-                String copyable = item.copyableText();
+                NotificationDetails.bind(row, () -> NotificationDetails.show(row, item, onCopyText));
                 row.addMouseListener(new MouseAdapter() {
-                    @Override
-                    public void mouseClicked(MouseEvent e) {
-                        if (!copyable.isBlank()) {
-                            onCopyText.accept(copyable);
-                        }
-                    }
-
                     @Override
                     public void mouseEntered(MouseEvent e) {
                         row.setBorderColor(Theme.ACCENT);
@@ -1465,9 +884,6 @@ public class HomeView extends JPanel {
     public void updateLatestItem(ClipboardItem item) {
         this.latestClipboardItem = item;
         if (item == null) {
-            if (latestSnippetLabel != null) {
-                latestSnippetLabel.setText("Son pano: Boş");
-            }
             if (lastClipSourceBadge != null) {
                 lastClipSourceBadge.setVisible(false);
             }
@@ -1484,10 +900,6 @@ public class HomeView extends JPanel {
             return;
         }
         String text = item.content().replace('\r', ' ').replace('\n', ' ').trim();
-        if (latestSnippetLabel != null) {
-            latestSnippetLabel.setText("Son pano (" + item.source().getLabel() + "): " + truncate(text, 22));
-            latestSnippetLabel.setToolTipText(item.content());
-        }
 
         if (lastClipSourceBadge != null && lastClipSourceLabel != null) {
             boolean isDesktop = item.source() == ClipboardItem.Source.DESKTOP;
@@ -1559,50 +971,6 @@ public class HomeView extends JPanel {
         return s.length() > max ? s.substring(0, max - 1) + "…" : s;
     }
 
-    private static final class TileIconBadge extends JComponent {
-        private final TileKind kind;
-        private final Color accent;
-
-        TileIconBadge(TileKind kind, Color accent) {
-            this.kind = kind;
-            this.accent = accent;
-            setPreferredSize(new Dimension(28, 28));
-            setMinimumSize(new Dimension(28, 28));
-            setMaximumSize(new Dimension(28, 28));
-            setOpaque(false);
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-            int w = getWidth();
-            int h = getHeight();
-            g2.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), 38));
-            g2.fillRoundRect(0, 0, w, h, 9, 9);
-            g2.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), 85));
-            g2.setStroke(new BasicStroke(1f));
-            g2.drawRoundRect(0, 0, w - 1, h - 1, 9, 9);
-
-            BrandIcons.Kind bk = switch (kind) {
-                case SCREEN -> BrandIcons.Kind.SCREEN;
-                case MOUSE -> BrandIcons.Kind.MOUSE;
-                case GAMEPAD -> BrandIcons.Kind.GAMEPAD;
-                case FILES -> BrandIcons.Kind.FILES;
-                case CLIPBOARD -> BrandIcons.Kind.CLIPBOARD;
-                case NOTIFICATIONS -> BrandIcons.Kind.NOTIFICATIONS;
-            };
-            Graphics2D iconG = (Graphics2D) g2.create();
-            iconG.translate(w / 2.0, h / 2.0);
-            float sc = Math.min(w, h) / 31.0f;
-            iconG.scale(sc, sc);
-            BrandIcons.draw(iconG, bk, Color.WHITE, accent, true);
-            iconG.dispose();
-            g2.dispose();
-        }
-    }
-
     private static final class HeroMediaCard extends JPanel {
         private Color accentTint = null;
 
@@ -1621,7 +989,7 @@ public class HomeView extends JPanel {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int w = getWidth();
             int h = getHeight();
-            RoundRectangle2D.Float shape = new RoundRectangle2D.Float(0.5f, 0.5f, w - 1f, h - 1f, 20f, 20f);
+            RoundRectangle2D.Float shape = new RoundRectangle2D.Float(0.5f, 0.5f, w - 1f, h - 1f, 44f, 44f);
             g2.setColor(Theme.BG_CARD);
             g2.fill(shape);
             if (accentTint != null) {
@@ -1666,17 +1034,7 @@ public class HomeView extends JPanel {
                 g2.drawImage(artwork, 0, yOff, size, size, null);
                 g2.setClip(null);
             } else {
-                g2.setPaint(new GradientPaint(0, yOff, new Color(28, 32, 46), size, yOff + size, new Color(18, 19, 24)));
-                g2.fill(clip);
-                g2.setColor(Theme.TEXT_MUTED);
-                g2.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                int cx = size / 2;
-                int cy = yOff + size / 2;
-                g2.drawLine(cx - 5, cy + 8, cx - 5, cy - 9);
-                g2.drawLine(cx - 5, cy - 9, cx + 9, cy - 12);
-                g2.drawLine(cx + 9, cy - 12, cx + 9, cy + 5);
-                g2.fillOval(cx - 12, cy + 4, 9, 7);
-                g2.fillOval(cx + 2, cy + 1, 9, 7);
+                Karo.paintArt(g2, "media", 0, yOff, size, size);
             }
             g2.setColor(new Color(255, 255, 255, 26));
             g2.setStroke(new BasicStroke(1f));
@@ -1806,7 +1164,7 @@ public class HomeView extends JPanel {
                 g2.setColor(Theme.BORDER);
                 g2.draw(new Ellipse2D.Float(1, 1, w - 2, h - 2));
             }
-            g2.setColor(Color.WHITE);
+            g2.setColor(primary ? Theme.PILL_ACTIVE_FG : Theme.TEXT_PRIMARY);
             int cx = w / 2;
             int cy = h / 2;
             switch (kind) {
