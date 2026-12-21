@@ -265,6 +265,7 @@ public final class TrayBridge {
 
     private final Consumer<String> onOpenPage;
     private final IntConsumer onCopyClipboardItem;
+    private final Consumer<String> onCopyClipboardText;
     private final Runnable onExitRequested;
 
     private Process nativeProcess;
@@ -278,9 +279,11 @@ public final class TrayBridge {
     private boolean active = false;
     private boolean disposed = false;
 
-    public TrayBridge(Consumer<String> onOpenPage, IntConsumer onCopyClipboardItem, Runnable onExitRequested) {
+    public TrayBridge(Consumer<String> onOpenPage, IntConsumer onCopyClipboardItem,
+                      Consumer<String> onCopyClipboardText, Runnable onExitRequested) {
         this.onOpenPage = onOpenPage;
         this.onCopyClipboardItem = onCopyClipboardItem;
+        this.onCopyClipboardText = onCopyClipboardText;
         this.onExitRequested = onExitRequested;
     }
 
@@ -655,7 +658,20 @@ public final class TrayBridge {
 
     private final class DarkTrayPopup extends JDialog {
         private static final int MAX_QUICK_CLIPBOARD = 5;
+        private static final int MENU_WIDTH = 208;
+        private static final int SUBMENU_GAP = 5;
+        private static final Color MENU_SURFACE = new Color(31, 31, 31);
+        private static final Color MENU_EDGE = new Color(55, 55, 55);
+        private static final Color MENU_LINE = new Color(68, 68, 68);
+        private static final Color MENU_HOVER = new Color(52, 52, 52);
+        private static final Color MENU_TEXT = new Color(241, 241, 241);
+        private static final Color MENU_MUTED = new Color(174, 174, 174);
+        private static final int CLIPBOARD_WIDTH = 286;
+        private final JPanel root;
         private final JPanel card;
+        private final JPanel clipboardCard;
+        private javax.swing.JWindow clipboardWindow;
+        private JComponent clipboardTrigger;
         private long lastShownAtMs = 0L;
 
         DarkTrayPopup() {
@@ -663,16 +679,14 @@ public final class TrayBridge {
             setUndecorated(true);
             setAlwaysOnTop(true);
             setFocusableWindowState(true);
-            setBackground(Theme.BG_WORKSPACE);
+            setBackground(MENU_SURFACE);
 
-            card = new JPanel();
-            card.setBackground(Theme.BG_WORKSPACE);
-            card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-            card.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(Theme.BORDER, 1),
-                    new EmptyBorder(8, 8, 8, 8)
-            ));
-            setContentPane(card);
+            root = new JPanel(new BorderLayout());
+            root.setBackground(MENU_SURFACE);
+            card = trayCard();
+            clipboardCard = trayCard();
+            root.add(card, BorderLayout.CENTER);
+            setContentPane(root);
 
             getRootPane().registerKeyboardAction(
                     e -> setVisible(false),
@@ -682,6 +696,7 @@ public final class TrayBridge {
             addWindowFocusListener(new WindowAdapter() {
                 @Override
                 public void windowLostFocus(WindowEvent e) {
+                    if (e.getOppositeWindow() == clipboardWindow && clipboardWindow != null) return;
                     if (System.currentTimeMillis() - lastShownAtMs > 180L) {
                         setVisible(false);
                     }
@@ -690,10 +705,13 @@ public final class TrayBridge {
         }
 
         void showAt(Point anchor, boolean connected, String statusText, List<ClipboardItem> history) {
+            hideClipboard();
+            root.removeAll();
+            root.add(card, BorderLayout.CENTER);
             rebuild(connected, statusText, history);
             pack();
             Dimension pref = getPreferredSize();
-            int width = Math.max(244, pref.width);
+            int width = pref.width;
             int height = pref.height;
             setSize(width, height);
 
@@ -713,7 +731,7 @@ public final class TrayBridge {
             // Ust baslik + canli baglanti durumu
             JPanel header = new JPanel(new BorderLayout(8, 0));
             header.setOpaque(false);
-            header.setBorder(new EmptyBorder(4, 8, 6, 8));
+            header.setBorder(new EmptyBorder(3, 13, 5, 13));
             header.setAlignmentX(Component.LEFT_ALIGNMENT);
 
             Image miniLogo = AppLogo.createTrayIconImage(32, 32);
@@ -739,11 +757,11 @@ public final class TrayBridge {
 
             JLabel brand = new JLabel("AgaBridge");
             brand.setFont(Theme.FONT_BODY_BOLD);
-            brand.setForeground(Theme.TEXT_PRIMARY);
+            brand.setForeground(MENU_TEXT);
 
             JLabel sub = new JLabel((connected ? "● " : "○ ") + statusText);
             sub.setFont(Theme.uiFont(java.awt.Font.PLAIN, 11));
-            sub.setForeground(connected ? Theme.SUCCESS : Theme.TEXT_MUTED);
+            sub.setForeground(connected ? Theme.SUCCESS : MENU_MUTED);
 
             titles.add(brand);
             titles.add(sub);
@@ -754,66 +772,144 @@ public final class TrayBridge {
             card.add(divider());
 
             card.add(menuRow(Lang.text("Ana sayfa", "Home"), null, false, () -> onOpenPage.accept("HOME")));
-            card.add(menuRow(Lang.text("Pano", "Clipboard"), null, false, () -> onOpenPage.accept("CLIPBOARD")));
-            card.add(menuRow(Lang.text("Dosyalar", "Files"), null, false, () -> onOpenPage.accept("FILES")));
-            card.add(menuRow(Lang.text("Bildirimler", "Notifications"), null, false, () -> onOpenPage.accept("NOTIFICATIONS")));
-            card.add(menuRow(Lang.text("Ekran yansıtma", "Screen mirroring"), null, false, () -> onOpenPage.accept("SCREEN")));
-            card.add(menuRow(Lang.text("Uzak fare", "Remote mouse"), null, false, () -> onOpenPage.accept("MOUSE")));
-            card.add(menuRow(Lang.text("Oyun kolu", "Gamepad"), null, false, () -> onOpenPage.accept("GAMEPAD")));
-            card.add(menuRow(Lang.text("Ayarlar", "Settings"), null, false, () -> onOpenPage.accept("SETTINGS")));
-
-            if (history != null && !history.isEmpty()) {
-                card.add(divider());
-                JLabel clipHead = new JLabel(Lang.text("Son kopyalananlar", "Recent copies"));
-                clipHead.setFont(Theme.uiFont(java.awt.Font.PLAIN, 10));
-                clipHead.setForeground(Theme.TEXT_MUTED);
-                clipHead.setBorder(new EmptyBorder(3, 10, 3, 10));
-                clipHead.setAlignmentX(Component.LEFT_ALIGNMENT);
-                card.add(clipHead);
-
-                int count = Math.min(history.size(), MAX_QUICK_CLIPBOARD);
-                for (int i = 0; i < count; i++) {
-                    final int idx = i;
-                    String preview = formatPreview(history.get(i));
-                    if (preview.length() > 34) {
-                        preview = preview.substring(0, 33) + "…";
-                    }
-                    card.add(menuRow(preview, Lang.text("Kopyala", "Copy"), false, () -> {
-                        if (onCopyClipboardItem != null) {
-                            onCopyClipboardItem.accept(idx);
-                        }
-                    }));
-                }
-            }
-
+            clipboardTrigger = menuRow(Lang.text("Pano", "Clipboard"), "\u203a", false, this::showClipboard, false);
+            card.add(clipboardTrigger);
+            card.add(menuRow(Lang.text("Bildirimler", "Notifications"), null, false,
+                    () -> onOpenPage.accept("NOTIFICATIONS")));
+            card.add(menuRow(Lang.text("Ayarlar", "Settings"), null, false,
+                    () -> onOpenPage.accept("SETTINGS")));
             card.add(divider());
-            card.add(menuRow(Lang.text("Çıkış", "Quit"), null, true, onExitRequested));
-            card.revalidate();
-            card.repaint();
+            card.add(menuRow(Lang.text("\u00c7\u0131k\u0131\u015f", "Quit"), null, true, onExitRequested));
+            sizeCard(card, MENU_WIDTH);
+
+            clipboardCard.removeAll();
+            JLabel heading = new JLabel(Lang.text("Son kopyalananlar", "Recent copies"));
+            heading.setFont(Theme.FONT_SMALL_BOLD);
+            heading.setForeground(MENU_MUTED);
+            heading.setBorder(new EmptyBorder(5, 13, 5, 13));
+            heading.setAlignmentX(Component.LEFT_ALIGNMENT);
+            clipboardCard.add(heading);
+
+            int count = history == null ? 0 : Math.min(history.size(), MAX_QUICK_CLIPBOARD);
+            if (count == 0) {
+                JLabel empty = new JLabel(Lang.text("Pano ge\u00e7mi\u015fi bo\u015f", "Clipboard history is empty"));
+                empty.setFont(Theme.FONT_SMALL);
+                empty.setForeground(MENU_MUTED);
+                empty.setBorder(new EmptyBorder(6, 13, 6, 13));
+                empty.setAlignmentX(Component.LEFT_ALIGNMENT);
+                clipboardCard.add(empty);
+            }
+            for (int i = 0; i < count; i++) {
+                ClipboardItem entry = history.get(i);
+                String preview = formatPreview(entry);
+                if (preview.codePointCount(0, preview.length()) > 31) {
+                    preview = preview.substring(0, preview.offsetByCodePoints(0, 30)) + "\u2026";
+                }
+                clipboardCard.add(menuRow(preview, Lang.text("Kopyala", "Copy"), false, () -> {
+                    if (entry != null && entry.content() != null) {
+                        onCopyClipboardText.accept(entry.content());
+                    }
+                }));
+            }
+            clipboardCard.add(divider());
+            clipboardCard.add(menuRow(Lang.text("Pano sayfas\u0131n\u0131 a\u00e7", "Open clipboard"), null, false,
+                    () -> onOpenPage.accept("CLIPBOARD")));
+            sizeCard(clipboardCard, CLIPBOARD_WIDTH);
         }
 
+        private void showClipboard() {
+            if (!isShowing() || clipboardTrigger == null || !clipboardTrigger.isShowing()) {
+                return;
+            }
+            if (clipboardWindow == null) {
+                clipboardWindow = new javax.swing.JWindow(this);
+                clipboardWindow.setType(java.awt.Window.Type.POPUP);
+                clipboardWindow.setFocusableWindowState(false);
+                clipboardWindow.setAutoRequestFocus(false);
+                clipboardWindow.setAlwaysOnTop(true);
+                clipboardWindow.setBackground(MENU_SURFACE);
+                clipboardWindow.setContentPane(clipboardCard);
+            }
+            if (clipboardWindow.isVisible()) {
+                return;
+            }
+            Rectangle main = getBounds();
+            Rectangle work = availableBounds(new Point(main.x + main.width / 2, main.y + main.height / 2));
+            Dimension sub = clipboardCard.getPreferredSize();
+            int width = Math.min(work.width, sub.width);
+            int height = Math.min(work.height, sub.height);
+            boolean left = opensLeft(main, work, width + SUBMENU_GAP);
+            int x = Math.clamp(left ? main.x - width - SUBMENU_GAP
+                    : main.x + main.width + SUBMENU_GAP, work.x, work.x + work.width - width);
+            int y = Math.clamp(clipboardTrigger.getLocationOnScreen().y - 5,
+                    work.y, work.y + work.height - height);
+            clipboardWindow.setBounds(x, y, width, height);
+            clipboardWindow.setVisible(true);
+            WindowsWindowHelper.applyDarkPopupChrome(clipboardWindow);
+        }
+
+        private void hideClipboard() {
+            if (clipboardWindow != null) {
+                clipboardWindow.setVisible(false);
+            }
+        }
+
+        @Override
+        public void setVisible(boolean visible) {
+            if (!visible) hideClipboard();
+            super.setVisible(visible);
+        }
+
+        private static boolean opensLeft(Rectangle main, Rectangle available, int width) {
+            int spaceRight = available.x + available.width - main.x - main.width;
+            return spaceRight < width && main.x - available.x >= spaceRight;
+        }
+
+        private static JPanel trayCard() {
+            JPanel panel = new JPanel();
+            panel.setBackground(MENU_SURFACE);
+            panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+            panel.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(MENU_EDGE, 1),
+                    new EmptyBorder(5, 0, 5, 0)
+            ));
+            return panel;
+        }
+
+        private static void sizeCard(JPanel panel, int width) {
+            int height = panel.getLayout().preferredLayoutSize(panel).height;
+            panel.setPreferredSize(new Dimension(width, height));
+        }
         private JComponent divider() {
-            JPanel wrap = new JPanel(new BorderLayout());
-            wrap.setOpaque(false);
-            wrap.setBorder(new EmptyBorder(4, 6, 4, 6));
-            wrap.setAlignmentX(Component.LEFT_ALIGNMENT);
-            JPanel line = new JPanel();
-            line.setBackground(Theme.BORDER_SUBTLE);
-            line.setPreferredSize(new Dimension(1, 1));
-            wrap.add(line, BorderLayout.CENTER);
-            return wrap;
+            JComponent line = new JComponent() {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    g.setColor(MENU_LINE);
+                    g.fillRect(0, getHeight() / 2, getWidth(), 1);
+                }
+            };
+            line.setAlignmentX(Component.LEFT_ALIGNMENT);
+            line.setPreferredSize(new Dimension(1, 9));
+            line.setMinimumSize(new Dimension(1, 9));
+            line.setMaximumSize(new Dimension(Integer.MAX_VALUE, 9));
+            return line;
         }
 
         private JComponent menuRow(String labelText, String hintText, boolean danger, Runnable action) {
+            return menuRow(labelText, hintText, danger, action, true);
+        }
+
+        private JComponent menuRow(String labelText, String hintText, boolean danger, Runnable action,
+                                   boolean dismiss) {
             final boolean[] hovered = {false};
             JPanel row = new JPanel(new BorderLayout(10, 0)) {
                 @Override
                 protected void paintComponent(Graphics g) {
-                    if (hovered[0]) {
+                    if (hovered[0] || isFocusOwner()) {
                         Graphics2D g2 = (Graphics2D) g.create();
                         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                        g2.setColor(danger ? new Color(239, 68, 68, 42) : Theme.BG_CARD_ALT);
-                        g2.fillRoundRect(0, 0, getWidth(), getHeight(), 8, 8);
+                        g2.setColor(MENU_HOVER);
+                        g2.fillRect(0, 0, getWidth(), getHeight());
                         g2.dispose();
                     }
                     super.paintComponent(g);
@@ -821,19 +917,40 @@ public final class TrayBridge {
             };
             row.setOpaque(false);
             row.setAlignmentX(Component.LEFT_ALIGNMENT);
-            row.setBorder(new EmptyBorder(6, 10, 6, 10));
+            row.setBorder(new EmptyBorder(6, 13, 6, 13));
             row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            row.setPreferredSize(new Dimension(1, 30));
+            row.setMinimumSize(new Dimension(1, 30));
             row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
 
+            row.setFocusable(true);
+            row.getAccessibleContext().setAccessibleName(labelText);
+            row.addFocusListener(new java.awt.event.FocusAdapter() {
+                @Override public void focusGained(java.awt.event.FocusEvent e) { row.repaint(); }
+                @Override public void focusLost(java.awt.event.FocusEvent e) { row.repaint(); }
+            });
+            Runnable activate = () -> {
+                if (dismiss) {
+                    setVisible(false);
+                }
+                action.run();
+            };
+            for (int key : new int[] { KeyEvent.VK_ENTER, KeyEvent.VK_SPACE, KeyEvent.VK_RIGHT, KeyEvent.VK_LEFT }) {
+                if (dismiss && (key == KeyEvent.VK_RIGHT || key == KeyEvent.VK_LEFT)) continue;
+                row.registerKeyboardAction(e -> activate.run(), KeyStroke.getKeyStroke(key, 0),
+                        JComponent.WHEN_FOCUSED);
+            }
+
             JLabel lbl = new JLabel(labelText);
+            lbl.putClientProperty("html.disable", Boolean.TRUE);
             lbl.setFont(Theme.FONT_SMALL);
-            lbl.setForeground(danger ? Theme.DANGER : Theme.TEXT_PRIMARY);
-            row.add(lbl, BorderLayout.WEST);
+            lbl.setForeground(MENU_TEXT);
+            row.add(lbl, BorderLayout.CENTER);
 
             if (hintText != null && !hintText.isEmpty()) {
                 JLabel hint = new JLabel(hintText);
                 hint.setFont(Theme.uiFont(java.awt.Font.PLAIN, 10));
-                hint.setForeground(Theme.TEXT_MUTED);
+                hint.setForeground(MENU_MUTED);
                 row.add(hint, BorderLayout.EAST);
             }
 
@@ -842,6 +959,8 @@ public final class TrayBridge {
                 public void mouseEntered(MouseEvent e) {
                     hovered[0] = true;
                     row.repaint();
+                    if (!dismiss) showClipboard();
+                    else if (row.getParent() == card) hideClipboard();
                 }
 
                 @Override
@@ -853,17 +972,14 @@ public final class TrayBridge {
                 @Override
                 public void mousePressed(MouseEvent e) {
                     if (SwingUtilities.isLeftMouseButton(e)) {
-                        setVisible(false);
-                        if (action != null) {
-                            action.run();
-                        }
+                        activate.run();
                     }
                 }
             });
             return row;
         }
 
-        private Point computePopupLocation(Point anchor, int width, int height) {
+        private Rectangle availableBounds(Point anchor) {
             GraphicsConfiguration gc = findGraphicsConfig(anchor);
             Rectangle bounds = gc != null
                     ? gc.getBounds()
@@ -872,10 +988,17 @@ public final class TrayBridge {
                     ? Toolkit.getDefaultToolkit().getScreenInsets(gc)
                     : new Insets(0, 0, 48, 0);
 
-            int minX = bounds.x + insets.left + 8;
-            int maxX = Math.max(minX, bounds.x + bounds.width - insets.right - width - 8);
-            int minY = bounds.y + insets.top + 8;
-            int maxY = Math.max(minY, bounds.y + bounds.height - insets.bottom - height - 8);
+            return new Rectangle(bounds.x + insets.left + 8, bounds.y + insets.top + 8,
+                    Math.max(1, bounds.width - insets.left - insets.right - 16),
+                    Math.max(1, bounds.height - insets.top - insets.bottom - 16));
+        }
+
+        private Point computePopupLocation(Point anchor, int width, int height) {
+            Rectangle work = availableBounds(anchor);
+            int minX = work.x;
+            int maxX = Math.max(minX, work.x + work.width - width);
+            int minY = work.y;
+            int maxY = Math.max(minY, work.y + work.height - height);
 
             int x = anchor.x - width + 18;
             int y = anchor.y - height - 10;

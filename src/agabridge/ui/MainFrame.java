@@ -326,6 +326,7 @@ public class MainFrame extends JFrame {
             private Point pressScreen;
             private Point startOrigin;
             private boolean systemMoveActive = false;
+            private boolean dragging;
             private long lastMoveMs = 0L;
 
             @Override
@@ -341,6 +342,8 @@ public class MainFrame extends JFrame {
                     pressScreen = e.getLocationOnScreen();
                     startOrigin = getLocation();
                     systemMoveActive = false;
+                    dragging = false;
+                    lastMoveMs = 0L;
                 }
             }
 
@@ -349,22 +352,25 @@ public class MainFrame extends JFrame {
                 pressScreen = null;
                 startOrigin = null;
                 systemMoveActive = false;
+                dragging = false;
             }
 
             @Override
             public void mouseDragged(MouseEvent e) {
-                if (systemMoveActive || pressScreen == null || startOrigin == null || !SwingUtilities.isLeftMouseButton(e)) {
+                if (systemMoveActive || pressScreen == null || startOrigin == null
+                        || (e.getModifiersEx() & MouseEvent.BUTTON1_DOWN_MASK) == 0) {
                     return;
                 }
                 Point curScreen = e.getLocationOnScreen();
                 int dx = curScreen.x - pressScreen.x;
                 int dy = curScreen.y - pressScreen.y;
-                if (Math.abs(dx) < 3 && Math.abs(dy) < 3) {
+                if (!dragging && Math.abs(dx) < 3 && Math.abs(dy) < 3) {
                     return;
                 }
 
+                dragging = true;
                 if (customMaximized && normalBounds != null) {
-                    float ratioX = (float) curScreen.x / Math.max(1, getWidth());
+                    float ratioX = Math.clamp((float) (pressScreen.x - getX()) / Math.max(1, getWidth()), 0f, 1f);
                     toggleMaximizeRestore();
                     int newX = Math.round(curScreen.x - normalBounds.width * ratioX);
                     int newY = curScreen.y - 16;
@@ -376,8 +382,9 @@ public class MainFrame extends JFrame {
                     dy = 0;
                 }
 
-                if (X11WindowMover.startSystemMoveResize(MainFrame.this, X11WindowMover.DIR_MOVE)
-                        || WindowsWindowHelper.startSystemMove(MainFrame.this)) {
+                // Windows may accept the asynchronous native message without starting a move.
+                // Keep the direct Swing movement path on Windows.
+                if (X11WindowMover.startSystemMoveResize(MainFrame.this, X11WindowMover.DIR_MOVE)) {
                     systemMoveActive = true;
                     pressScreen = null;
                     startOrigin = null;
@@ -393,10 +400,11 @@ public class MainFrame extends JFrame {
                 Toolkit.getDefaultToolkit().sync();
             }
         };
-        windowTitleBar.addMouseListener(dragHandler);
-        windowTitleBar.addMouseMotionListener(dragHandler);
-        pageTitleLabel.addMouseListener(dragHandler);
-        pageTitleLabel.addMouseMotionListener(dragHandler);
+        for (Component region : new Component[] { windowTitleBar, pageTitleLabel, left, controls,
+                latencyPill, latencyLabel, statusPill, statusDotLabel, statusTextLabel }) {
+            region.addMouseListener(dragHandler);
+            region.addMouseMotionListener(dragHandler);
+        }
         windowTitleBar.add(left, BorderLayout.WEST);
         windowTitleBar.add(pageTitleLabel, BorderLayout.CENTER);
         windowTitleBar.add(controls, BorderLayout.EAST);
@@ -681,6 +689,7 @@ public class MainFrame extends JFrame {
         trayBridge = new TrayBridge(
                 this::openAndSwitchTo,
                 this::copyHistoryItemFromTray,
+                this::copyToSystemClipboard,
                 () -> SwingUtilities.invokeLater(this::shutdownAndExit)
         );
         trayActive = trayBridge.start();

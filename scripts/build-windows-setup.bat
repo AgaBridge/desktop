@@ -80,11 +80,11 @@ echo [3/4] Gomulu Java 25 ile Windows uygulama imaji paketleniyor...
 jpackage ^
     --type app-image ^
     --name AgaBridge ^
-    --app-version 0.1.2 ^
+    --app-version 0.1.3 ^
     --vendor AgaBridge ^
     --icon "%PROJECT_DIR%\build\win-pkg\agabridge.ico" ^
     --input "%PROJECT_DIR%\build\install\AgaBridge\lib" ^
-    --main-jar AgaBridge-0.1.2.jar ^
+    --main-jar AgaBridge-0.1.3.jar ^
     --main-class agabridge.Main ^
     --dest "%PROJECT_DIR%\build\distributions" ^
     --java-options "-Dfile.encoding=UTF-8" ^
@@ -134,5 +134,5 @@ if errorlevel 1 (
 )
 
 echo.
-echo HAZIR KURULUM DOSYASI: %PROJECT_DIR%\build\distributions\AgaBridge-Setup-0.1.2.exe
+echo HAZIR KURULUM DOSYASI: %PROJECT_DIR%\build\distributions\AgaBridge-Setup-0.1.3.exe
 endlocal
