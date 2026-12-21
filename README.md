@@ -1,10 +1,10 @@
 # AgaBridge
 
-Send a photo from Android to your computer, pick up a note you copied on your phone, or use your phone as a wireless touchpad. AgaBridge connects Android to Windows and Linux over your local network. You don’t need KDE Connect.
+Connect your Android phone to Windows or Linux over a **local network or Bluetooth**. Either connection lets you send files and copy text between devices. After installation, you can use AgaBridge without an account, internet access or KDE Connect.
 
 ![Desktop home screen with the orange pairing tile at the top left, a folder and clipboard at the top right, and screen and input controls below](docs/screenshots/desktop.png)
 
-**Start with the orange tile.** It opens the pairing screen. Once you connect, the same tile shows your phone’s name. The desktop screenshots use Turkish labels, but the icons match the Android shortcuts. The blue monitor mirrors your phone on the computer. To control the computer from your phone, open the green mouse tile, enable control and tap **Remote mouse** on Android.
+**The orange tile** opens pairing. Once connected, it shows your phone’s name, connection type and battery level when available. The desktop screenshots use Turkish labels. Look for the same icons on Android.
 
 ## Downloads
 
@@ -17,27 +17,27 @@ Choose one desktop download and install the main Android app on your phone.
 | Android | [AgaBridge 1.2.2 APK](https://github.com/AgaBridge/android/releases/download/v1.2.2/AgaBridge-1.2.2.apk) |
 | Android add-on | [AgaBridge Plugin 1.2.1 APK](https://github.com/AgaBridge/android/releases/download/v1.2.2/AgaBridge-Plugin-1.2.1.apk) (optional) |
 
-The plugin adds notification forwarding, phone media controls and touch control of the mirrored screen. You can pair, transfer files and view the screen without it.
+The **main Android app** handles pairing, files, clipboard sharing, remote input and screen viewing. Install the **optional plugin** on your phone to forward phone notifications and call alerts, control phone media from your computer, or tap and scroll on the mirrored screen. Open the plugin to enable the permissions for each feature you want.
 
-## Pair your phone over Wi-Fi
+## Install and pair
 
-<img align="right" src="docs/screenshots/android.png" width="204" alt="Android home screen before pairing, with Disconnected at the top and Scan QR code inside the orange Connect to computer card" />
+<img align="right" src="docs/screenshots/android.png" width="204" alt="Android home screen with Scan QR code and Bluetooth and code in the orange pairing card" />
 
-### 1. Open both apps
+Run the Windows installer or mark the Linux AppImage as executable and open it. Install the main APK on Android. Open both apps and select the orange phone tile on your computer.
 
-Run the Windows installer, or on Linux, allow the AppImage to run as a program in its file properties and double-click it. On Android, open the main APK and follow the installation prompts.
+### Local network · Scan a QR code
 
-### 2. Show the code on your computer
+Connect both devices to the same local network. Select **Wi-Fi** on the computer. On Android, tap **Scan QR code**, allow camera access and scan the code on the computer.
 
-Connect both devices to the same local network. Select the orange phone tile in the upper left of the desktop app and choose **Wi-Fi**. Leave the QR code on screen.
+### Bluetooth · Use a six-digit code
 
-### 3. Scan it with your phone
-
-The **Disconnected** badge is expected on first launch. Tap **Scan QR code** in the orange card, allow camera access and point the phone at the code on your computer.
-
-When your phone’s name appears on the desktop tile, you’re ready to send a file.
+1. Turn on Bluetooth on both devices. Select **Bluetooth** in the desktop app.
+2. On Android, tap **Bluetooth and code** → **Connect via Bluetooth**. Allow Bluetooth access when prompted.
+3. Select your computer, complete any system pairing prompts and enter the six-digit code from AgaBridge’s **Bluetooth** tab.
 
 <br clear="right" />
+
+Both devices need Bluetooth Classic (RFCOMM) support for this option. On Linux, the Bluetooth helper uses BlueZ and Python 3 with D-Bus and GLib bindings (`dbus` and `gi`).
 
 ## Send your first file
 
@@ -83,7 +83,10 @@ If the pointer moves too far, lower the top desktop slider. The second slider ad
 
 ## Play with a phone controller
 
-Open the controller tile on your computer. Choose an input mode and turn on the switch above it. The example below uses keyboard and mouse mode, which maps the left stick to WASD and the A button to Space. Open **Gamepad** on Android and hold the phone sideways.
+Open the controller tile on your computer. Choose an input mode and turn on the switch above it. Open **Gamepad** on Android and hold the phone sideways.
+
+- **Keyboard and mouse mode** needs no extra gamepad driver. In the example below, the left stick maps to WASD and **A** maps to Space.
+- **Virtual controller mode** may require a driver on Windows (vJoy or ViGEmBus, depending on the mode). On Linux, AgaBridge needs write access to `/dev/uinput` to create a virtual controller.
 
 <table>
 <tr><th>Desktop</th><th>Android</th></tr>
@@ -99,7 +102,7 @@ If a stick moves when you lift your thumb, increase the dead zone with the slide
 
 ## Mirror your Android screen
 
-Pair over **Wi-Fi** and open the blue monitor tile on both devices. Mirroring requires FFmpeg on the computer. Bluetooth connections do not carry video.
+Use **Wi-Fi** mode on the same local network and make sure **FFmpeg** is available on your computer. Bluetooth cannot carry the video stream. Open the blue monitor tile on both devices.
 
 <table>
 <tr><th>Desktop</th><th>Android</th></tr>
